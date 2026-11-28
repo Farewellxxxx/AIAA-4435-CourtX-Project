@@ -354,7 +354,7 @@ namespace CourtX
         static int markerFrameCount,markerEvent;
         static float markerEnd;
         static (float time,string label)[] markers=Array.Empty<(float,string)>();
-        static (float time,string label)[] TimelineMarkers(FiveRecording record)
+        internal static (float time,string label)[] TimelineMarkers(FiveRecording record)
         {
             int count=record.frames.Count,serial=record.frames[count-1].eventSerial;
             if(markerRecord==record&&markerFrameCount==count&&markerEvent==serial&&markerEnd==record.End)return markers;
@@ -517,7 +517,7 @@ namespace CourtX
             TextFit(R(18,880,g.SavePending?1160:1404,20),string.IsNullOrEmpty(g.Message)?g.Board.Notice:g.Message,small);
             if(g.SavePending&&Button(1198,855,224,34,"重试保存待存回合"))g.RetrySave();
         }
-        static string Possession(FiveState s)
+        internal static string Possession(FiveState s)
         {
             if(FiveDrill.IsFinished(s))return FiveDrill.Summary(s);
             if(s.madeBasket)return "投篮命中";

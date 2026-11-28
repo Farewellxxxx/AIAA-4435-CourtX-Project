@@ -102,6 +102,46 @@ namespace CourtX
             return FiveRules.World(destination,eye.transform.position.y+lift+bob);
         }
         public const int RimTarget=10;
+#if COURTX_QUEST || UNITY_EDITOR
+        // Pick from the hand's aim pose. The ray is independent of both eyes.
+        public static int PickRayTarget(Ray ray,FiveState state,bool includeRim=true)
+        {
+            if(state==null||ray.direction.sqrMagnitude<.0001f)return -1;
+            var direction=ray.direction.normalized;
+            int target=-1;
+            float bestScore=1, bestDepth=float.PositiveInfinity;
+            void Consider(int id,Vector3 point,float radius)
+            {
+                var offset=point-ray.origin;
+                float along=Vector3.Dot(offset,direction);
+                if(along<=.03f)return;
+                float distance=(offset-direction*along).magnitude;
+                float score=distance/(radius+along*.012f);
+                if(score<=1&&(score<bestScore-.015f||(Mathf.Abs(score-bestScore)<=.015f&&along<bestDepth)))
+                {
+                    bestScore=score;bestDepth=along;target=id;
+                }
+            }
+            if(includeRim)Consider(RimTarget,FiveRules.World(FiveFlight.Rim,FiveFlight.RimHeight),.28f);
+            var horizontal=new Vector2(direction.x,direction.z);
+            for(int i=0;i<5;i++)
+            {
+                if(i==state.controlled)continue;
+                var center=FiveRules.World(state.positions[i],1.15f);
+                // Find the point of closest approach to the vertical body segment.
+                float height=ray.origin.y;
+                if(horizontal.sqrMagnitude>.0001f)
+                {
+                    var gap=new Vector2(center.x-ray.origin.x,center.z-ray.origin.z);
+                    height+=direction.y*Vector2.Dot(gap,horizontal)/horizontal.sqrMagnitude;
+                }
+                else height=direction.y>0?1.70f:.25f;
+                center.y=Mathf.Clamp(height,.25f,1.70f);
+                Consider(i,center,.32f);
+            }
+            return target;
+        }
+#endif
         public static Vector2 Crosshair(Camera eye)=>eye?eye.pixelRect.center:new Vector2(Screen.width,Screen.height)*.5f;
         public static int PickTarget(Camera eye,FiveState state,bool includeRim=true)
         {

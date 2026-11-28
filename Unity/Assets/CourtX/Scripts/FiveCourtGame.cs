@@ -34,7 +34,17 @@ namespace CourtX
         public bool CanActWithBall => Practicing && Live != null && Live.holder == Live.controlled &&
             !Live.turnover && !Live.success && (!IsDrill || FiveDrill.CanChoose(Live));
         bool CanPassWithBall => CanActWithBall || Practicing&&FiveDrill.CanPassDuringCut(Live);
+#if COURTX_QUEST
+        // Speeds are in court metres per second, acceleration and braking in m/s².
+        const float QuestStickSpeed=2.75f, QuestAssistSpeed=1.50f;
+        const float QuestAcceleration=5.5f, QuestBraking=24f;
+        FiveQuestRig quest;
+        CharacterController questBody;
+        Vector3 questVelocity;
+        public Vector2 ViewHeading=>quest?quest.Heading:Vector2.zero;
+#else
         public Vector2 ViewHeading=>player?FiveRules.Flat(player.transform.forward):Vector2.zero;
+#endif
         public FiveActors Visuals{get;private set;}
         int assistedBeat=-1;
         float basketDisplayLeft;
@@ -55,10 +65,19 @@ namespace CourtX
         }
         void Start()
         {
-            Application.runInBackground=true;Application.targetFrameRate=60;
+            Application.runInBackground=true;
+#if !COURTX_QUEST
+            Application.targetFrameRate=60;
+#endif
             if(player){player.enabled=false;player.acceptsInput=false;player.SetOverview(false);if(player.basketball)player.basketball.enabled=false;}
             Visuals=new FiveActors(this);
             Role=FiveCoach.Recommended(Play);LoadHistory();LoadLesson();SyncPracticeCursor();
+#if COURTX_QUEST
+            questBody=player.GetComponent<CharacterController>();
+            if(questBody)questBody.minMoveDistance=0f;
+            quest=gameObject.AddComponent<FiveQuestRig>();
+            quest.Initialize(this);
+#endif
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"-tryShooterCut")>=0)
                 BeginRound(FiveDrill.Create(FivePlay.Horns,UnityEngine.Random.Range(0,3),UnityEngine.Random.value<.5f));
         }
@@ -111,13 +130,23 @@ namespace CourtX
         }
         void Update()
         {
+#if COURTX_QUEST
+            if(quest&&AcceptsInput)
+            {
+                bool wasPracticing=Practicing;
+                quest.Tick(Mathf.Min(Time.deltaTime,.05f));
+                if(wasPracticing!=Practicing)return;
+            }
+#endif
             if(!Practicing)
             {
                 if(Page==2)return;
                 Board.Tick(Time.unscaledDeltaTime);
+#if !COURTX_QUEST
                 if(AcceptsInput&&Input.GetKeyDown(KeyCode.Space))BoardShortcut(KeyCode.Space,FiveCourtUI.Dragging);
                 if(AcceptsInput&&Input.GetKeyDown(KeyCode.LeftArrow))BoardShortcut(KeyCode.LeftArrow,FiveCourtUI.Dragging);
                 if(AcceptsInput&&Input.GetKeyDown(KeyCode.RightArrow))BoardShortcut(KeyCode.RightArrow,FiveCourtUI.Dragging);
+#endif
                 return;
             }
             if(Live.madeBasket||FiveDrill.IsFinished(Live))
@@ -127,6 +156,7 @@ namespace CourtX
                 return;
             }
             float dt=Mathf.Min(Time.deltaTime,.05f);
+#if !COURTX_QUEST
             if(AcceptsInput)
             {
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -145,6 +175,7 @@ namespace CourtX
                 if(Input.GetKeyDown(KeyCode.Q)&&Target>=0)ReleaseAt(Target);
 #endif
             }
+#endif
             StepPractice(dt);
             if(Live.holder!=Live.controlled||Live.turnover)Target=-1;
             Visuals?.Apply();
@@ -165,14 +196,47 @@ namespace CourtX
                     motion=new Vector2(local.x,local.z);
                 }
                 player.Drive(motion,look,seconds,false,sprint);
-                Vector2 actual=FiveRules.Flat(player.transform.position);
-                Vector2 position=FiveRules.Clamp(actual);
-                if(Vector2.Distance(position,actual)>.01f)Teleport(position);
-                Live.positions[Live.controlled]=position;
-                Live.facing[Live.controlled]=ViewHeading;
+                RecordPlayerPosition();
             }
             Target=CanPassWithBall&&player?FiveActors.PickTarget(player.eyes,Live,CanActWithBall):-1;
         }
+        void RecordPlayerPosition()
+        {
+            Vector2 actual=FiveRules.Flat(player.transform.position);
+            Vector2 position=FiveRules.Clamp(actual);
+            if(Vector2.Distance(position,actual)>.01f)Teleport(position);
+            Live.positions[Live.controlled]=position;
+            Live.facing[Live.controlled]=ViewHeading;
+        }
+#if COURTX_QUEST
+        internal void ResetQuestVelocity()=>questVelocity=Vector3.zero;
+
+        public void DriveQuest(Vector2 worldMotion,float dt,bool assistPressed)
+        {
+            if(!Practicing||Live==null||!player||Live.madeBasket||FiveDrill.IsFinished(Live))return;
+            if(assistPressed&&ShowRunTarget)assistedBeat=Live.phase;
+            if(!ShowRunTarget||worldMotion.sqrMagnitude>0f)assistedBeat=-1;
+            Vector3 desired=new Vector3(worldMotion.x,0,worldMotion.y)*QuestStickSpeed;
+            if(assistedBeat==Live.phase)
+            {
+                var toMark=FiveRules.World(FiveCoach.RunTarget(Live)-Live.positions[Live.controlled]);
+                // Ease into the existing arrival circle, aiming 2 cm inside its edge.
+                float remaining=Mathf.Max(0f,toMark.magnitude-FiveCoach.PlayerArrival+.02f);
+                float approachSpeed=Mathf.Sqrt(2f*QuestAcceleration*remaining);
+                desired=toMark.normalized*Mathf.Min(QuestAssistSpeed,approachSpeed);
+            }
+            float rate=desired.sqrMagnitude<questVelocity.sqrMagnitude||Vector3.Dot(desired,questVelocity)<0f
+                ?QuestBraking:QuestAcceleration;
+            float rampTime=Mathf.Min(dt,(desired-questVelocity).magnitude/rate);
+            var next=Vector3.MoveTowards(questVelocity,desired,rate*dt);
+            // Integrate the velocity ramp, including frames where the target speed is reached mid-step.
+            var travel=(questVelocity+next)*(.5f*rampTime)+next*(dt-rampTime);
+            questVelocity=next;
+            if(questBody&&questBody.enabled)questBody.Move(travel+Vector3.down*(3f*dt));
+            RecordPlayerPosition();
+            Target=CanPassWithBall&&quest.CanPoint?FiveActors.PickRayTarget(quest.AimRay,Live,CanActWithBall):-1;
+        }
+#endif
         void Teleport(Vector2 position)
         {
             if(!player)return;var body=player.GetComponent<CharacterController>();if(body)body.enabled=false;
@@ -195,12 +259,17 @@ namespace CourtX
             Target=-1;assistedBeat=-1;basketDisplayLeft=0;Practicing=true;Message="";Board.Playing=false;
             var position=state.positions[state.controlled];
             if(player){player.ResetView();Teleport(position);player.transform.rotation=Quaternion.LookRotation(FiveRules.World(FiveFlight.Rim-position));}
+#if COURTX_QUEST
+            if(quest)quest.OnRoundStarted();
+#endif
             Visuals?.Apply();SyncPracticeCursor();
         }
         void SyncPracticeCursor()
         {
             if(!Application.isPlaying)return;
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if COURTX_QUEST
+            return;
+#elif UNITY_ANDROID && !UNITY_EDITOR
             FiveTouch.Reset();
             Input.multiTouchEnabled=true;
             Input.simulateMouseWithTouches=!Practicing;
@@ -280,6 +349,8 @@ namespace CourtX
         void OnApplicationPause(bool paused){if(paused&&AcceptsInput&&Practicing)PausePractice();}
 #endif
         void OnApplicationQuit(){ArchiveRound("退出演练");RetrySave();}
+#if !COURTX_QUEST
         void OnGUI(){FiveCourtUI.Draw(this);}
+#endif
     }
 }

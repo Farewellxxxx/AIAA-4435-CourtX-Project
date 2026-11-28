@@ -2,7 +2,16 @@
 
 先在战术板看懂一次配合，再选一名进攻球员，用第一人称练习跑位、传球和投篮。中锋提中、后卫发起、射手战术各有三种 2–3 联防反应。「即时演练」随机抽取其中一题，让你根据场上防守决定如何处理球。结束后可以在「即时回放」看本轮实际跑位和球路。
 
-## 下载 v0.7.0 试玩版
+## Quest 3 试玩版
+
+两个应用可以同时装在同一台 Quest 3 上，各自保存练习记录。安装后在头显的「应用库 → 未知来源」里按名称打开，拔掉 USB 线即可玩。[Quest 发布页](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/tag/quest-v0.7.4) · [两版一起下载（ZIP）](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/quest-v0.7.4/CourtX-Quest-Compare.zip)
+
+| 应用 | 球场上的地图和提示 | 单独下载 |
+| --- | --- | --- |
+| CourtX Quest · 经典版 0.7.2 | 小地图与文字常显 | [经典版 APK](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/quest-v0.7.4/CourtX-Quest-0.7.2.apk) |
+| CourtX Quest Grip · 握键版 0.7.4 | 右手中指按住侧面的握键，在正中查看地图与文字，松手收起 | [握键版 APK](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/quest-v0.7.4/CourtX-Quest-Grip-0.7.4.apk) |
+
+## Windows、macOS 和 Android 手机版 v0.7.0
 
 Windows 和 Mac 下载 ZIP 并完整解压，Android 设备下载 APK。三个版本都可以离线玩。[GitHub 发布页](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/tag/v0.7.0)
 
