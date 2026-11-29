@@ -44,7 +44,7 @@ public static class FiveQuestViewReview
         Check(ink>=20,label+" has visible lettering");
     }
 
-    static Color32[] Capture(Camera eye,string name,bool checkShooterText=false,int width=1440,int height=1000,
+    internal static Color32[] Capture(Camera eye,string name,bool checkShooterText=false,int width=1440,int height=1000,
         bool gripLayout=false,bool compareCourt=false)
     {
         var prior=eye.targetTexture;
@@ -155,8 +155,8 @@ public static class FiveQuestViewReview
         {
             var game=scene.GetRootGameObjects().SelectMany(o=>o.GetComponentsInChildren<FiveCourtGame>(true)).Single();
             game.SaveFolder=Path.Combine(ReactiveReview.Folder,"review-"+Guid.NewGuid().ToString("N"));
-            game.player.SendMessage("Awake");
-            game.SendMessage("Start");
+            ReactiveReview.InvokeInEditor(game.player,"Awake");
+            ReactiveReview.InvokeInEditor(game,"Start");
             var eye=game.player.eyes;
             using var board=new FiveQuestBoard(game,eye);
             board.SetVisible(true);
@@ -261,7 +261,30 @@ public static class FiveQuestViewReview
             board.SetVisible(true);
             Check(game.Page==1&&game.SelectedReplayId==game.LiveRecord.id,"shooter round opens in replay");
             Capture(eye,"quest-shooter-replay.png");
-            Debug.Log("QUEST VIEW PASSED: classic and enlarged board ray, tactic and branch selection, playback, timeline, drag and help defense, random drill, replay, classic and held/released grip HUD geometry, glyphs, binocular margins and rendering, hand aim and rim gating");
+            board.SetVisible(false);
+            game.Play=FivePlay.HighPost;game.Role=4;game.StartPractice();
+            game.Live.phase=1;FiveRules.Refresh(game.Live);
+            Vector2 goal=FiveCoach.RunTarget(game.Live);
+            game.Live.positions[4]=goal+Vector2.up*3f;
+            game.player.transform.position=FiveRules.World(game.Live.positions[4]);
+            eye.transform.rotation=Quaternion.LookRotation(FiveRules.World(Vector2.up));
+            game.Visuals.Apply();
+            hud.SetLayout(true);hud.Tick(false);
+            hud.UpdateArrow(false);
+            var bare=Capture(eye,"quest-behind-reference.png",compareCourt:true);
+            hud.UpdateArrow(true);
+            var marked=Capture(eye,"quest-behind-arrow.png",compareCourt:true);
+            var lower=eye.WorldToViewportPoint(eye.transform.TransformPoint(new Vector3(0,-.51f,1.32f)));
+            int cx=Mathf.RoundToInt(lower.x*1440),cy=Mathf.RoundToInt(lower.y*1000),mint=0,dark=0;
+            for(int y=cy-40;y<=cy+40;y++)for(int x=cx-40;x<=cx+40;x++)
+            {
+                int pixel=y*1440+x;var color=marked[pixel];
+                if(Math.Abs(color.g-bare[pixel].g)<12)continue;
+                if(color.g>color.r+20&&color.g>color.b&&color.g>140)mint++;
+                if(color.g<90&&color.r<90&&color.b<90)dark++;
+            }
+            Check(mint>25&&dark>15,"rear waypoint arrow renders mint fill and dark outline without holding grip");
+            Debug.Log("QUEST VIEW PASSED: board ray in both modes, tactic and branch selection, playback, timeline, drag and help defense, random drill, replay, classic and held/released grip HUD geometry, glyphs, binocular margins and rendering, hand aim and rim gating");
         }
         finally{EditorSceneManager.CloseScene(scene,true);}
     }

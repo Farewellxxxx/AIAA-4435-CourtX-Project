@@ -13,11 +13,7 @@ namespace CourtX
     {
         const InputTrackingState PoseFlags = InputTrackingState.Position | InputTrackingState.Rotation;
         const float StickDeadZone = .16f;
-#if COURTX_QUEST_GRIP
-        static bool GripTrial => true;
-#else
-        static bool GripTrial => false;
-#endif
+        public const string HudPreference = "CourtX.Quest.HoldHud";
 
         FiveCourtGame game;
         Camera eye;
@@ -77,10 +73,21 @@ namespace CourtX
             focused = Application.isFocused;
             TrackDevices();
             ReadPoses();
-            board = new FiveQuestBoard(game, eye, GripTrial);
-            hud = new FiveQuestHud(game, eye, GripTrial);
+            bool hold = PlayerPrefs.GetInt(HudPreference, 0) == 1;
+            board = new FiveQuestBoard(game, eye, hold);
+            hud = new FiveQuestHud(game, eye, hold);
+            board.HudModeChanged += ChangeHudMode;
+            board.LayoutEditRequested += hud.BeginLayoutEdit;
             CreatePointer();
             InputSystem.onAfterUpdate += LateTracking;
+        }
+
+        void ChangeHudMode(bool hold)
+        {
+            hud.SetLayout(hold);
+            hudGrip = default;
+            PlayerPrefs.SetInt(HudPreference, hold ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         public void OnRoundStarted()
@@ -166,7 +173,8 @@ namespace CourtX
             assist = default;
             back = default;
             hudGrip = default;
-            if (GripTrial) hud?.Tick(false);
+            hud?.CancelLayoutPress();
+            hud?.Tick(false);
             if (game) game.ResetQuestVelocity();
             stickReady = false;
             movingStick = false;
@@ -194,7 +202,7 @@ namespace CourtX
                 ResetControls();
                 if (game.Practicing && game.AcceptsInput) game.PausePractice();
             }
-            board.SetVisible(!game.Practicing && headTracked);
+            board.SetVisible(!game.Practicing && !hud.EditingLayout && headTracked);
             bool selectDown = false, assistDown = false, backDown = false;
             var stick = Vector2.zero;
             if (canInteract)
@@ -202,12 +210,13 @@ namespace CourtX
                 selectDown = select.Read(trigger.ReadValue());
                 assistDown = assist.Read(buttonA.ReadValue());
                 backDown = back.Read(buttonB.ReadValue());
-                if (GripTrial && game.Practicing && grip != null) hudGrip.Read(grip.ReadValue());
+                if (board.GripLayout && game.Practicing && grip != null) hudGrip.Read(grip.ReadValue());
                 var raw = Vector2.ClampMagnitude(thumbstick.ReadValue(), 1f);
                 if (raw.magnitude <= StickDeadZone) stickReady = true;
                 if (stickReady)
                     stick = raw.normalized * Mathf.InverseLerp(StickDeadZone, 1f, raw.magnitude);
             }
+            bool wasEditing = hud.EditingLayout;
             if (game.Practicing && canInteract)
             {
                 if (backDown) game.PausePractice();
@@ -224,12 +233,27 @@ namespace CourtX
                     if (selectDown && game.Target >= 0) game.ReleaseAt(game.Target);
                 }
             }
+            else if (hud.EditingLayout)
+                hud.EditLayout(AimRay, canInteract, selectDown, select.Held, backDown);
             else if (!game.Practicing)
                 board.Tick(AimRay, canInteract, select.Held, stick, backDown);
 
+            if (wasEditing != hud.EditingLayout)
+            {
+                // A held hand control must be released before it can act in the next menu.
+                select = default;
+                back = default;
+                if (canInteract)
+                {
+                    select.Read(trigger.ReadValue());
+                    back.Read(buttonB.ReadValue());
+                }
+            }
             CheckContext();
-            board.SetVisible(!game.Practicing && headTracked);
-            hud.Tick(game.Practicing && headTracked && (!GripTrial || hudGrip.Held));
+            board.SetVisible(!game.Practicing && !hud.EditingLayout && headTracked);
+            bool onCourt = game.Practicing && headTracked;
+            hud.Tick(hud.EditingLayout && headTracked || onCourt && (!board.GripLayout || hudGrip.Held));
+            hud.UpdateArrow(onCourt);
             UpdatePointer();
         }
 
@@ -269,11 +293,15 @@ namespace CourtX
             bool visible = CanPoint && game.AcceptsInput;
             beam.gameObject.SetActive(visible);
             if (!visible) return;
+            int queue = hud.EditingLayout ? 3903 : 3850;
+            if (boardPointerInk.renderQueue != queue) boardPointerInk.renderQueue = queue;
             var ink = game.Practicing ? game.indicatorMaterial : boardPointerInk;
             if (beam.sharedMaterial != ink) beam.sharedMaterial = marker.sharedMaterial = ink;
             var ray = AimRay;
             float distance = game.Practicing ? 4f : 2f;
-            if (!game.Practicing && board.TryRayDistance(ray, out float panelDepth))
+            if (hud.EditingLayout && hud.ProjectLayoutRay(ray, out _, out float layoutDepth))
+                distance = Mathf.Max(.03f, layoutDepth - .008f);
+            else if (!game.Practicing && board.TryRayDistance(ray, out float panelDepth))
                 distance = Mathf.Max(.03f, panelDepth - .008f);
             else if (game.Practicing && game.Target >= 0)
             {
@@ -283,7 +311,7 @@ namespace CourtX
                     : FiveRules.World(game.Live.positions[game.Target], 1.15f);
                 distance = Mathf.Clamp(Vector3.Dot(target - ray.origin, ray.direction), .04f, 22f);
             }
-            if (ray.direction.y < -.001f && ray.origin.y > .03f)
+            if (!hud.EditingLayout && ray.direction.y < -.001f && ray.origin.y > .03f)
                 distance = Mathf.Min(distance, (.03f - ray.origin.y) / ray.direction.y);
             tip.position = ray.GetPoint(distance);
             tip.localScale = Vector3.one * Mathf.Clamp(distance * .010f, .012f, .075f);

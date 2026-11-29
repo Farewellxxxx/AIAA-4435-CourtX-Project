@@ -6,9 +6,10 @@ namespace CourtX
 {
     public sealed partial class FiveQuestBoard
     {
-        readonly Color Paper = new Color(.96f,.95f,.91f), Card = new Color(1,.995f,.97f);
-        readonly Color Muted = new Color(.25f,.37f,.31f), Border = new Color(.71f,.75f,.66f);
-        readonly Color Floor = FiveCourtView.Floor;
+        readonly Color Paper = new Color(.99f,.985f,.96f), Card = Color.white;
+        readonly Color Muted = new Color(.20f,.30f,.25f), Border = new Color(.50f,.58f,.52f);
+        readonly Color Floor = new Color(.12f,.26f,.20f);
+        string HudModeLabel => GripLayout ? "场上显示 · 按住 Grip" : "场上显示 · 常显";
         static readonly Color Ink = new Color(.075f,.16f,.13f), Green = new Color(.15f,.32f,.24f), Accent = FiveCourtView.Accent;
         static Rect R(float x,float y,float w,float h) => new Rect(x,y,w,h);
         void Box(float x,float y,float w,float h,Color c) => panel.Box(R(x,y,w,h),c);
@@ -56,6 +57,7 @@ namespace CourtX
             Button(143,13,134,44,"战术板",Command.Tactics,active:game.Page==0);
             Button(289,13,134,44,"即时演练",Command.Drill,active:game.Page==2);
             Button(434,13,134,44,"即时回放",Command.Replay,active:game.Page==1);
+            Button(579,13,209,44,HudModeLabel,Command.ToggleHud);
             if (game.HasPausedPractice) Button(797,13,214,44,"暂停的回合",Command.PausedMenu);
             Button(1024,13,158,44,"使用指引",Command.Help);
             Box(18,67,1164,1,Border);
@@ -71,8 +73,10 @@ namespace CourtX
             Label(62,388,160,36,"场上移动",23);
             Label(250,388,852,102,"推动右摇杆时，看向的方向定为前方。跑动中可以转头观察。用右手指向队友或篮筐，按 RT 传球或投篮。",22);
             Label(250,493,852,92,"有跑位目标时，按 A 辅助跑位。按 B 暂停，暂停后可继续、重新组织或结束回合。",22);
-            if (gripLayout)
+            if (GripLayout)
                 Label(250,590,852,78,"场上用右手中指按住 Grip 查看队员站位、球权和行动指引，放开后收起。",22);
+            else
+                Label(250,590,852,78,"左上是队员站位，右上是角色，下方是球权和行动指引。",22);
             Button(62,678,230,56,"返回",Command.Back,active:true);
         }
 
@@ -92,7 +96,9 @@ namespace CourtX
             Button(74,404,314,63,"结束本轮并看回放",Command.Finish,enabled:canInterrupt);
             Button(415,404,314,63,"返回战术板",Command.Tactics);
             Button(756,404,314,63,"使用指引",Command.Help);
-            Note(74,555,970,82,"按 B 继续暂停的回合。",20);
+            Button(74,496,314,56,HudModeLabel,Command.ToggleHud);
+            if (!GripLayout) Button(415,496,314,56,"调整场上布局",Command.EditLayout);
+            Note(74,573,970,82,"按 B 继续暂停的回合。",20);
         }
 
         void DrawEmptyHistory()
@@ -330,7 +336,7 @@ namespace CourtX
                 }
                 int middle=s.playbookVersion==2?9:8;
                 Link(5,6); Link(7,middle); Link(middle,middle==9?8:9);
-                if (s.screenActive)
+                if (FiveCourtView.ShowBallScreenMark(s))
                 {
                     var d=Vector2.down;
                     if (s.playbookVersion==2)
@@ -344,7 +350,12 @@ namespace CourtX
                     }
                     var center=OnCourt(s.screenPoint); var tip=center+d*radius*1.65f;
                     var cross=new Vector2(-d.y,d.x)*radius*.82f;
-                    panel.Line(center,tip,2.8f,Accent); panel.Line(tip-cross,tip+cross,2.8f,Accent);
+                    float width=Mathf.Max(2,radius*.18f);
+                    var outline=new Color(.055f,.09f,.085f);
+                    panel.Line(center,tip,width+2.5f,outline);
+                    panel.Line(tip-cross,tip+cross,width+2.5f,outline);
+                    panel.Line(center,tip,width,Color.white);
+                    panel.Line(tip-cross,tip+cross,width,Color.white);
                 }
                 if (s.flight!=null) Dashes(OnCourt(s.flight.origin),OnCourt(s.flight.destination),
                     s.flight.shot?2.3f:1.7f,9,Faded(FiveCourtView.MapBall,.72f));

@@ -25,21 +25,14 @@ public static class FiveQuestBuild
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             throw new BuildFailedException("The Quest build requires the Android target.");
 
-#if COURTX_QUEST_GRIP
-        PlayerSettings.productName = "CourtX Quest Grip";
-        PlayerSettings.bundleVersion = "0.7.4";
-        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.courtx.fiveplayer.quest.grip");
-#else
         PlayerSettings.productName = "CourtX Quest";
-        PlayerSettings.bundleVersion = "0.7.2";
+        PlayerSettings.bundleVersion = "0.7.11";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.courtx.fiveplayer.quest");
-#endif
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
-        // Android requires a monotonic build number to restore the classic layout over build 703.
-        PlayerSettings.Android.bundleVersionCode = 704;
+        PlayerSettings.Android.bundleVersionCode = 711;
         PlayerSettings.Android.buildApkPerCpuArchitecture = false;
         PlayerSettings.Android.useAPKExpansionFiles = false;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;

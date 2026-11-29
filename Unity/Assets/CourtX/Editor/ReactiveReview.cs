@@ -10,6 +10,11 @@ using UnityEngine;
 
 public static class ReactiveReview
 {
+    public static void InvokeInEditor(MonoBehaviour component,string method,params object[] arguments)
+    {
+        var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        component.GetType().GetMethod(method,flags).Invoke(component,arguments);
+    }
     public static string Label=>Environment.GetCommandLineArgs().SkipWhile(a=>a!="-reactiveLabel").Skip(1).FirstOrDefault()??"rules";
     public static string Folder=>Path.GetFullPath(Environment.GetCommandLineArgs().SkipWhile(a=>a!="-reviewOutput").Skip(1).FirstOrDefault()??"../Preview/Playtests/Reactive-20261109");
     static readonly List<string> lines=new List<string>();

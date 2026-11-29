@@ -23,12 +23,6 @@ public static class FiveQuestInputReview
         if (!valid) throw new InvalidOperationException("Quest input review: " + description);
     }
 
-    static void Invoke(MonoBehaviour component, string method, params object[] arguments)
-    {
-        component.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)
-            .Invoke(component, arguments);
-    }
-
     // Write through the device's actual packed state including its bit-sized buttons.
     static void Set<T>(InputControl<T> control, T value) where T : struct
     {
@@ -39,10 +33,117 @@ public static class FiveQuestInputReview
         }
     }
 
+    static Vector2 PanelCenter(GameObject hud,float height)
+    {
+        var mesh=hud.GetComponent<MeshFilter>().sharedMesh;
+        var v=mesh.vertices;
+        var colors=mesh.colors32;
+        Color32 background=new Color(.035f,.085f,.075f,.86f);
+        for(int i=0;i+3<v.Length;i++)
+            if(colors[i].Equals(background)&&Mathf.Abs(v[i+1].y-v[i].y-height)<.0005f)
+                return (v[i]+v[i+2])*.5f;
+        throw new InvalidOperationException("Missing visible HUD panel of height "+height);
+    }
+
+    static void CheckLayout(FiveCourtGame game,FiveQuestRig rig,FiveQuestBoard board,GameObject hud,
+        QuaternionControl aim,AxisControl trigger,ButtonControl back,Action<int,int> clickMenu)
+    {
+        game.Role=0;game.StartPractice();rig.Tick(Dt);
+        Set(back,1f);rig.Tick(Dt);Set(back,0f);rig.Tick(Dt);
+        var round=game.Live;
+        Check(round.holder==round.controlled,"test the editor with the ball in the user's hands");
+        var before=round.positions.ToArray();
+        float time=round.time;
+        var eye=game.player.eyes;
+        const float mapH=.32f*14/15+.014f;
+        var original=new[]{new Vector2(-.43f,.27f),new Vector2(.33f,.37f),new Vector2(0,-.23f)};
+        var desired=new[]{new Vector2(.47f,.16f),new Vector2(-.32f,.46f),new Vector2(-.19f,-.13f)};
+        var heights=new[]{mapH,.073f,.05f};
+        void Point(Vector2 p,bool held)
+        {
+            var at=eye.transform.TransformPoint(new Vector3(p.x,p.y,1.32f));
+            Set(aim,Quaternion.LookRotation(eye.transform.parent.InverseTransformDirection(at-rig.AimRay.origin)));
+            Set(trigger,held?1f:0f);
+            rig.Tick(Dt);
+        }
+        void Click(Vector2 p){Point(p,false);Point(p,true);Point(p,false);}
+        void Enter()
+        {
+            clickMenu(568,524);
+            Check(game.HasPausedPractice && hud.activeInHierarchy,"classic pause action opens the layout preview over the paused court");
+            Check(!board.TryRayDistance(rig.AimRay,out _),"pause board is hidden while arranging HUD panels");
+        }
+        void CheckCenters(GameObject shown,Vector2[] expected)
+        {
+            for(int i=0;i<3;i++)
+                Check(Vector2.Distance(PanelCenter(shown,heights[i]),expected[i])<.002f,"layout position for HUD group "+i);
+            Check(Vector2.Distance(PanelCenter(shown,.085f),expected[2]+Vector2.down*.10f)<.002f,
+                "action cue travels with possession");
+        }
+        Enter();
+        CheckCenters(hud,original);
+        var head=InputSystem.GetDevice<XRHMD>();
+        var orientation=head.centerEyeRotation.ReadValue();
+        Set(head.centerEyeRotation,orientation*Quaternion.Euler(0,25,0));rig.Tick(Dt);
+        Check(Quaternion.Angle(eye.transform.localRotation,head.centerEyeRotation.ReadValue())<.1f,
+            "head tracking works while gameplay is paused");
+        Set(head.centerEyeRotation,orientation);rig.Tick(Dt);
+        Directory.CreateDirectory(ReactiveReview.Folder);
+        FiveQuestViewReview.Capture(eye,"quest-adjust-layout.png");
+        for(int i=0;i<3;i++)
+        {
+            var grab=new Vector2(.033f,.009f);
+            Point(original[i]+grab,false);Point(original[i]+grab,true);
+            Point(desired[i]+grab,true);Point(desired[i]+grab,false);
+            Point(Vector2.zero,false);
+        }
+        CheckCenters(hud,desired);
+        FiveQuestViewReview.Capture(eye,"quest-moved-layout.png");
+        Check(round.time==time&&before.SequenceEqual(round.positions)&&game.Live==round,"layout dragging freezes the actual round");
+        Check(round.flight==null,"layout trigger gestures cannot release the ball");
+        Click(new Vector2(.36f,-.60f));
+        Check(!hud.activeInHierarchy&&game.HasPausedPractice,"Done returns to the pause menu");
+        Set(back,1f);rig.Tick(Dt);Set(back,0f);rig.Tick(Dt);
+        Check(game.Practicing&&hud.activeInHierarchy&&game.Live==round&&round.flight==null,"resume keeps the round and consumes layout input");
+        CheckCenters(hud,desired);
+        using(var reloaded=new FiveQuestHud(game,eye))
+        {
+            reloaded.Tick(true);
+            var copy=eye.GetComponentsInChildren<MeshFilter>().Last(m=>m.sharedMesh.name=="Quest HUD map and panels");
+            CheckCenters(copy.gameObject,desired);
+        }
+        Set(back,1f);rig.Tick(Dt);Set(back,0f);rig.Tick(Dt);
+        Enter();
+        Click(new Vector2(.13f,-.60f));
+        CheckCenters(hud,original);
+        Click(new Vector2(.36f,-.60f));
+        Enter();CheckCenters(hud,original);
+        Point(original[0],false);Point(original[0],true);Point(Vector2.zero,true);
+        Set(back,1f);rig.Tick(Dt);Set(back,0f);rig.Tick(Dt);
+        var resume=board.WorldPoint(new Vector2(200,335));
+        Set(aim,Quaternion.LookRotation(eye.transform.parent.InverseTransformDirection(resume-rig.AimRay.origin)));
+        rig.Tick(Dt);Set(trigger,0f);rig.Tick(Dt);
+        Check(game.HasPausedPractice&&!hud.activeInHierarchy,"B exits the layout editor without resuming the round");
+        Enter();CheckCenters(hud,original);
+        Click(new Vector2(.36f,-.60f));
+        Debug.Log("QUEST LAYOUT PASS: three drags, grouped text, frozen scene, trigger isolation, persisted layout and reset");
+    }
+
     public static void Run() => RunFixture(false);
     public static void RunDrills() => RunFixture(true);
 
-    static void RunFixture(bool drills)
+    public static void RunUnified()
+    {
+        Directory.CreateDirectory(ReactiveReview.Folder);
+        RunFixture(false);
+        RunFixture(true);
+        RunFixture(true, true);
+        FiveWaypointReview.Run();
+        FiveQuestViewReview.Run();
+        Debug.Log("QUEST UNIFIED REVIEW PASS");
+    }
+
+    static void RunFixture(bool drills, bool savedGrip=false)
     {
         InputSystem.RegisterLayout(@"{
             ""name"": ""CourtXReviewRightController"", ""extend"": ""XRController"",
@@ -58,6 +159,12 @@ public static class FiveQuestInputReview
         var hand = InputSystem.AddDevice(HandLayout);
         InputSystem.SetDeviceUsage(hand, UnityEngine.InputSystem.CommonUsages.RightHand);
         var scene = EditorSceneManager.OpenScene(FivePlayerAuthoring.Scene, OpenSceneMode.Additive);
+        const string layoutKey="CourtX.Quest.ClassicPositions";
+        string previousLayout=PlayerPrefs.GetString(layoutKey,"");
+        PlayerPrefs.DeleteKey(layoutKey);
+        int previousMode=PlayerPrefs.GetInt(FiveQuestRig.HudPreference,-1);
+        if(savedGrip)PlayerPrefs.SetInt(FiveQuestRig.HudPreference,1);
+        else PlayerPrefs.DeleteKey(FiveQuestRig.HudPreference);
         try
         {
             var game = scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<FiveCourtGame>()).Single();
@@ -81,10 +188,10 @@ public static class FiveQuestInputReview
             Set(aimRotation, Quaternion.identity);
             Set(hand.GetChildControl<QuaternionControl>("deviceRotation"), Quaternion.Euler(0, 135, 0));
 
-            Invoke(game.player, "Awake");
-            Invoke(game, "Start");
+            ReactiveReview.InvokeInEditor(game.player, "Awake");
+            ReactiveReview.InvokeInEditor(game, "Start");
             var rig = game.GetComponent<FiveQuestRig>();
-            Invoke(rig, "OnApplicationFocus", true);
+            ReactiveReview.InvokeInEditor(rig, "OnApplicationFocus", true);
             rig.Tick(Dt);
             Check(rig.CanPoint, "a tracked right OpenXR aim pose enables pointing");
             var eye = game.player.eyes;
@@ -93,17 +200,49 @@ public static class FiveQuestInputReview
             Check(Vector3.Angle(rig.AimRay.direction, origin.forward) < .1f, "ray follows aim, independently of grip rotation");
             if (drills)
             {
-                CheckDrills(game, rig, hand);
+                CheckDrills(game, rig, hand, savedGrip);
                 return;
             }
             var hud = eye.transform.Find("Quest practice HUD").gameObject;
-#if COURTX_QUEST_GRIP
+            var board=(FiveQuestBoard)typeof(FiveQuestRig).GetField("board",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(rig);
+            void ClickMode(int x,int y)
+            {
+                Vector3 at=board.WorldPoint(new Vector2(x,y));
+                Set(aimRotation,Quaternion.LookRotation(origin.InverseTransformDirection(at-rig.AimRay.origin)));
+                foreach(float held in new[]{0f,1f,0f}) { Set(trigger,held);rig.Tick(Dt); }
+            }
+            Check(!board.GripLayout,"fresh settings start in classic mode");
+            ClickMode(680,35);
+            Check(board.GripLayout&&PlayerPrefs.GetInt(FiveQuestRig.HudPreference)==1,"board toggle selects and saves hold mode");
             CheckGrip(game, rig, grip, hud);
-#else
-            game.StartPractice();
+            // Put a live waypoint ahead and behind a tracked player with the grip released.
+            game.Role=4;game.Play=FivePlay.HighPost;game.StartPractice();
+            game.Live.phase=1;FiveRules.Refresh(game.Live);
+            var goal=FiveCoach.RunTarget(game.Live);
+            var spot=goal+Vector2.up*3f;
+            ReactiveReview.InvokeInEditor(game,"Teleport",spot);game.Live.positions[4]=spot;
+            var to=FiveRules.World(goal-spot);
+            var arrow=eye.transform.Find("Quest waypoint arrow");
+            void Face(Vector3 d) { Set(head.centerEyeRotation,Quaternion.Inverse(origin.rotation)*Quaternion.LookRotation(d));rig.Tick(Dt); }
+            Face(to);game.Visuals.Apply();
+            Check(game.ShowRunTarget&&!arrow.gameObject.activeSelf&&!hud.activeSelf,"visible destination needs no turn arrow");
+            Face(-to);
+            Check(arrow.gameObject.activeSelf&&arrow.localPosition.y<0&&!hud.activeSelf,"rear arrow works with the grip HUD hidden");
+            Check(game.transform.Find("Suggested tactical area").gameObject.activeSelf,"world marker stays active with grip released");
+            Set(head.centerEyeRotation,Quaternion.Euler(0,27,0));
             rig.Tick(Dt);
-            Check(hud.activeInHierarchy, "the regular Quest HUD is visible at rest");
-#endif
+            game.PausePractice();rig.Tick(Dt);
+            var round=game.Live; float time=round.time;
+            ClickMode(568,524);
+            Check(board.GripLayout&&game.HasPausedPractice&&!hud.activeInHierarchy,"grip mode does not offer draggable panels");
+            ClickMode(200,525);
+            Check(!board.GripLayout&&game.Live==round&&round.time==time&&game.HasPausedPractice,"pause toggle keeps the same paused round");
+            CheckLayout(game,rig,board,hud,aimRotation,trigger,buttonB,ClickMode);
+            game.ResumePractice();rig.Tick(Dt);
+            Check(hud.activeInHierarchy,"classic HUD is visible without grip on resume");
+            game.PausePractice();rig.Tick(Dt);
+            ClickMode(200,525);
+            Check(board.GripLayout&&PlayerPrefs.GetInt(FiveQuestRig.HudPreference)==1,"pause toggle restores hold mode");
             CheckTravel(game, rig, stick, hand.GetChildControl<ButtonControl>("primaryButton"));
 
             Set(trigger, 1f);
@@ -174,9 +313,7 @@ public static class FiveQuestInputReview
             game.ResumePractice();
             rig.Tick(Dt);
             Check(rig.CanPoint && game.Live.flight == null, "reconnect cannot fire the held trigger");
-#if COURTX_QUEST_GRIP
             Check(!hud.activeInHierarchy, "reconnect consumes a held grip");
-#endif
             Set(grip, 0f);
             Set(trigger, 0f);
             rig.Tick(Dt);
@@ -189,6 +326,11 @@ public static class FiveQuestInputReview
         }
         finally
         {
+            if(previousLayout.Length>0)PlayerPrefs.SetString(layoutKey,previousLayout);
+            else PlayerPrefs.DeleteKey(layoutKey);
+            if(previousMode<0)PlayerPrefs.DeleteKey(FiveQuestRig.HudPreference);
+            else PlayerPrefs.SetInt(FiveQuestRig.HudPreference,previousMode);
+            PlayerPrefs.Save();
             EditorSceneManager.CloseScene(scene, true);
             InputSystem.RemoveDevice(hand);
             InputSystem.RemoveDevice(head);
@@ -196,7 +338,6 @@ public static class FiveQuestInputReview
         }
     }
 
-#if COURTX_QUEST_GRIP
     static void CheckGrip(FiveCourtGame game, FiveQuestRig rig, AxisControl grip, GameObject hud)
     {
         Set(grip, 1f);
@@ -219,16 +360,15 @@ public static class FiveQuestInputReview
         Check(!hud.activeInHierarchy, "releasing grip immediately hides the trial HUD");
         Set(grip, 1f);
         rig.Tick(Dt);
-        Invoke(rig, "OnApplicationFocus", false);
+        ReactiveReview.InvokeInEditor(rig, "OnApplicationFocus", false);
         Check(!hud.activeInHierarchy, "loss of focus hides the HUD before another game tick");
-        Invoke(rig, "OnApplicationFocus", true);
+        ReactiveReview.InvokeInEditor(rig, "OnApplicationFocus", true);
         rig.Tick(Dt);
         Check(!hud.activeInHierarchy, "returning to focus with grip held cannot reopen the HUD");
         Set(grip, 0f);
         rig.Tick(Dt);
         Debug.Log("QUEST GRIP INPUT PASS: board, court entry, squeeze, hold, release and focus.");
     }
-#endif
 
     static void CheckTravel(FiveCourtGame game, FiveQuestRig rig, Vector2Control stick, ButtonControl buttonA)
     {
@@ -246,6 +386,10 @@ public static class FiveQuestInputReview
             Set(stick, Vector2.zero);
             Set(buttonA, 0f);
             game.StartPractice();
+            // Measure the motion profile in an open lane, clear of the boundary and defenders.
+            var lane=new Vector2(-3.9f,8f);
+            ReactiveReview.InvokeInEditor(game,"Teleport",lane);
+            game.Live.positions[game.Live.controlled]=lane;
             Tick(1);
             var start = Position();
             Set(stick, Vector2.up * .244f); // 10% of travel beyond the dead zone.
@@ -279,7 +423,7 @@ public static class FiveQuestInputReview
             game.StartPractice();
             var mark = FiveCoach.RunTarget(game.Live);
             start = mark + Vector2.right * (mark.x <= 0f ? 5f : -5f);
-            Invoke(game, "Teleport", start);
+            ReactiveReview.InvokeInEditor(game, "Teleport", start);
             game.Live.positions[game.Live.controlled] = start;
             Tick(1);
             Check(game.ShowRunTarget, "approach starts outside the waypoint");
@@ -309,7 +453,7 @@ public static class FiveQuestInputReview
         Check(withinLimits, "Quest stick precision, acceleration, speed, braking and assisted arrival at 60/72/90 Hz");
     }
 
-    static void CheckDrills(FiveCourtGame game, FiveQuestRig rig, UnityEngine.InputSystem.InputDevice hand)
+    static void CheckDrills(FiveCourtGame game, FiveQuestRig rig, UnityEngine.InputSystem.InputDevice hand, bool hold)
     {
         const float step = 1f/60;
         var buttonA = hand.GetChildControl<ButtonControl>("primaryButton");
@@ -323,7 +467,7 @@ public static class FiveQuestInputReview
         {
             string label = ((FivePlay)(task / 3)) + "/" + (task % 3) + "/" + variant;
             var state = FiveDrill.Create((FivePlay)(task / 3), task % 3, variant != 0);
-            Invoke(game, "BeginRound", state);
+            ReactiveReview.InvokeInEditor(game, "BeginRound", state);
             Set(trigger, 0f);
             Set(buttonA, 0f);
             Set(grip, 0f);
@@ -347,11 +491,7 @@ public static class FiveQuestInputReview
             Set(rotation, Quaternion.LookRotation(origin.InverseTransformDirection(point - rig.AimRay.origin)));
             rig.Tick(step);
             Check(game.Target == target, label + " aimed at " + target + ", selected " + game.Target);
-#if COURTX_QUEST_GRIP
-            Check(hud.activeInHierarchy == (variant == 1), label + " drill decision HUD follows grip");
-#else
-            Check(hud.activeInHierarchy, label + " regular drill decision HUD stays visible");
-#endif
+            Check(hud.activeInHierarchy == (!hold || variant == 1), label + " drill HUD follows the saved mode and actual grip");
             Set(trigger, 1f);
             rig.Tick(step);
             Check(state.drill.chosenTarget == choice && state.drill.decisionCorrect,

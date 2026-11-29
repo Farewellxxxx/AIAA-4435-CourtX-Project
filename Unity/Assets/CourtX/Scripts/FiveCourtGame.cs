@@ -21,6 +21,18 @@ namespace CourtX
         public FiveRecording LiveRecord{get;private set;}
         public bool Practicing{get;private set;}
         public bool AcceptsInput=true;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+        internal readonly FiveReleaseInput ReleaseInput=new FiveReleaseInput();
+        internal string ReleaseKeyLabel=>ReleaseInput.Label;
+        static readonly Func<KeyCode,bool> keyHeld=Input.GetKey, keyDown=Input.GetKeyDown;
+        internal void HandleReleaseInput(Func<KeyCode,bool> held,Func<KeyCode,bool> down)
+        {
+            if(ReleaseInput.PressedOnCourt(Time.frameCount,ReleaseInput.Read(held),ReleaseInput.Read(down))&&Target>=0)
+                ReleaseAt(Target);
+        }
+#else
+        internal string ReleaseKeyLabel=>"Q";
+#endif
         public int Target{get;private set;}=-1;
         public string Message="",SaveFolder="";
         public int SkippedFiles;
@@ -66,6 +78,9 @@ namespace CourtX
         }
         void Start()
         {
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+            ReleaseInput.Load();
+#endif
             Application.runInBackground=true;
 #if !COURTX_QUEST
             Application.targetFrameRate=60;
@@ -173,7 +188,11 @@ namespace CourtX
                 Vector2 look=Cursor.lockState==CursorLockMode.Locked
                     ?new Vector2(Input.GetAxis("Mouse X"),Input.GetAxis("Mouse Y"))*2:Vector2.zero;
                 DrivePractice(motion,look,dt,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift),Input.GetKeyDown(KeyCode.F));
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX)
+                HandleReleaseInput(keyHeld,keyDown);
+#else
                 if(Input.GetKeyDown(KeyCode.Q)&&Target>=0)ReleaseAt(Target);
+#endif
 #endif
             }
 #endif
@@ -225,14 +244,26 @@ namespace CourtX
         public void DriveQuest(Vector2 worldMotion,float dt,bool assistPressed)
         {
             if(!Practicing||Live==null||!player||Live.madeBasket||FiveDrill.IsFinished(Live))return;
-            if(assistPressed&&ShowRunTarget)assistedBeat=Live.phase;
             if(!ShowRunTarget||worldMotion.sqrMagnitude>0f)assistedBeat=-1;
-            Vector3 desired=new Vector3(worldMotion.x,0,worldMotion.y)*QuestStickSpeed;
-            if(assistedBeat==Live.phase)
+            else
             {
-                var toMark=FiveRules.World(FiveCoach.RunTarget(Live)-Live.positions[Live.controlled]);
-                // Ease into the existing arrival circle, aiming 2 cm inside its edge.
-                float remaining=Mathf.Max(0f,toMark.magnitude-FiveCoach.PlayerArrival+.02f);
+                var destination=FiveCoach.RunTarget(Live);
+                if(assistPressed){assistedBeat=Live.phase;assistedSpot=destination;}
+                else if(assistedBeat>=0&&destination!=assistedSpot)
+                {
+                    if(!IsDrill&&Live.play==FivePlay.Horns&&Live.controlled==0&&Live.shooterLandmarks==1)
+                        assistedSpot=destination;
+                    else assistedBeat=-1;
+                }
+            }
+            Vector3 desired=new Vector3(worldMotion.x,0,worldMotion.y)*QuestStickSpeed;
+            if(assistedBeat>=0)
+            {
+                var aim=FiveCoach.AssistedTarget(Live);
+                var toMark=FiveRules.World(aim-Live.positions[Live.controlled]);
+                // Ease into the arrival circle, but run through the screener's shoulder.
+                float stopRadius=aim==assistedSpot?FiveCoach.PlayerArrival-.02f:0f;
+                float remaining=Mathf.Max(0f,toMark.magnitude-stopRadius);
                 float approachSpeed=Mathf.Sqrt(2f*QuestAcceleration*remaining);
                 desired=toMark.normalized*Mathf.Min(QuestAssistSpeed,approachSpeed);
             }
@@ -287,6 +318,9 @@ namespace CourtX
             Cursor.lockState=CursorLockMode.None;
 #else
             bool capture=Practicing&&AcceptsInput;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX)
+            if(capture)ReleaseInput.EnterCourt(Time.frameCount,ReleaseInput.Read(keyHeld));
+#endif
             Cursor.lockState=capture?CursorLockMode.Locked:CursorLockMode.None;
             Cursor.visible=!capture;
 #endif

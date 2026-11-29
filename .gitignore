@@ -21,6 +21,7 @@ Preview/ShooterCut-Windows/
 *.jks
 *.mp4
 *.zip
+!/Downloads/CourtX-*.zip
 *.log
 *.tmp
 .worktrees/

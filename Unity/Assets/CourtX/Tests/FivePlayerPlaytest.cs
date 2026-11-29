@@ -7,7 +7,7 @@ using System.Reflection;
 using CourtX;
 using UnityEngine;
 
-public sealed class FivePlayerPlaytest:MonoBehaviour
+public sealed partial class FivePlayerPlaytest:MonoBehaviour
 {
     FiveCourtGame game;int failures;readonly List<string> checks=new List<string>();
     static readonly string CaptureFolder=System.Environment.GetEnvironmentVariable("COURTX_WAYPOINT_CAPTURE_DIR");
@@ -50,6 +50,18 @@ public sealed class FivePlayerPlaytest:MonoBehaviour
         Destroy(pixels);
         pendingHudShot=null;
     }
+    IEnumerator CaptureHud(string name)
+    {
+        yield return null;
+        var eye=game.player.eyes;
+        eye.targetTexture=hudFrame;
+        eye.Render();
+        eye.targetTexture=null;
+        pendingHudShot=name;
+        float deadline=Time.realtimeSinceStartup+4;
+        while(pendingHudShot!=null&&Time.realtimeSinceStartup<deadline)yield return null;
+        if(pendingHudShot!=null)Debug.LogError("Offscreen HUD repaint timed out: "+name);
+    }
     IEnumerator Start()
     {
         Directory.CreateDirectory(Folder);Application.runInBackground=true;QualitySettings.vSyncCount=0;
@@ -57,6 +69,49 @@ public sealed class FivePlayerPlaytest:MonoBehaviour
         while(!Headless&&!UnityEngine.Rendering.SplashScreen.isFinished)yield return null;
         if(!string.IsNullOrEmpty(CaptureFolder))
         {
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+            var args=System.Environment.GetCommandLineArgs();
+            if(args.Contains("-checkScreenPose"))
+            {
+                game.Play=FivePlay.Screen;game.Role=0;game.StartPractice();
+                game.enabled=false;
+                game.player.GetComponent<CharacterController>().enabled=false;
+                var state=game.Live;
+                state.phase=2;
+                var set=FiveZoneBook.Frame(state.play,state.branch,1);
+                for(int i=0;i<5;i++){state.positions[i]=set.offense[i];state.positions[5+i]=set.defense[i];}
+                FiveRules.Refresh(state);
+                hudFrame=RenderTexture.GetTemporary(Screen.width,Screen.height,24);
+                IEnumerator Observe(string name)
+                {
+                    game.player.transform.position=FiveRules.World(state.positions[0]);
+                    for(int tick=0;tick<60;tick++)game.StepPractice(1f/60);
+                    game.Visuals.Apply();
+                    game.player.eyes.transform.LookAt(FiveRules.World(state.positions[4],.70f));
+                    yield return null;
+                    yield return CaptureHud(name);
+                }
+                yield return Observe("screen-set");
+                var tee=game.transform.Find("Set screen");
+                var pick=state.positions[4];
+                var toX2=FiveRules.World(state.positions[6]-pick).normalized;
+                Check(tee.gameObject.activeInHierarchy && Vector3.Dot(game.actors[4].transform.forward,toX2)>.999f
+                    && Vector3.Dot(tee.up,toX2)>.999f,"O5 and the T face X2 before the guard clears.");
+                state.positions[0]=pick+new Vector2(1.1f,-.65f);
+                yield return Observe("screen-roll");
+                Check(state.pickReleased&&!tee.gameObject.activeInHierarchy&&Vector2.Distance(pick,state.positions[4])>.7f,
+                    "O5 rolls and the T clears after the guard crosses the shoulder.");
+                File.WriteAllLines(Path.Combine(Folder,"screen-pose-checks.txt"),checks);
+                RenderTexture.ReleaseTemporary(hudFrame);
+                Application.Quit(failures+runtimeErrors.Count==0?0:1);
+                yield break;
+            }
+            if(args.Contains("-checkReleaseKeys")||args.Contains("-checkSavedReleaseKey"))
+            {
+                yield return ReviewReleaseKeys(args.Contains("-checkSavedReleaseKey"));
+                yield break;
+            }
+#endif
             game.Play=FivePlay.HighPost;game.Role=4;game.StartPractice();
             var s=game.Live;s.phase=1;FiveRules.Refresh(s);
             var eye=game.player.eyes;
@@ -65,14 +120,20 @@ public sealed class FivePlayerPlaytest:MonoBehaviour
             foreach(int bearing in new[]{0,105,180})
             {
                 game.player.transform.rotation=Quaternion.AngleAxis(bearing,Vector3.up)*Quaternion.LookRotation(forward);
-                yield return null;
-                eye.targetTexture=hudFrame;
-                eye.Render();
-                eye.targetTexture=null;
-                pendingHudShot="hud-"+bearing;
-                float deadline=Time.realtimeSinceStartup+4;
-                while(pendingHudShot!=null&&Time.realtimeSinceStartup<deadline)yield return null;
-                if(pendingHudShot!=null){Debug.LogError("Offscreen HUD repaint timed out.");break;}
+                yield return CaptureHud("hud-"+bearing);
+            }
+            // Hold the camera and simulation still so changes in the marker can be detected.
+            game.enabled=false;
+            var target=FiveRules.World(FiveCoach.RunTarget(s));
+            game.player.GetComponent<CharacterController>().enabled=false;
+            game.player.transform.position=target-forward*3f;
+            s.positions[s.controlled]=FiveRules.Flat(game.player.transform.position);
+            eye.transform.LookAt(target+Vector3.up*.22f);
+            game.Visuals.Apply();
+            for(int frame=0;frame<8;frame++)
+            {
+                yield return CaptureHud("light-"+frame);
+                yield return new WaitForSecondsRealtime(.4f);
             }
             RenderTexture.ReleaseTemporary(hudFrame);
             Application.Quit(runtimeErrors.Count==0&&!Headless?0:1);

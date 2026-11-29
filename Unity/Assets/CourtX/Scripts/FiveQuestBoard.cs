@@ -11,7 +11,7 @@ namespace CourtX
         {
             None, Tactics, Drill, Replay, Help, Back, PausedMenu, Resume, Call, Restart, Finish,
             StartPractice, StartDrill, ResultReplay, Play, Branch, Roles, Role, History,
-            EarlierHistory, LaterHistory, Court, Slider, Marker, Previous, TogglePlay, Next,
+            EarlierHistory, LaterHistory, Court, Slider, Marker, Previous, TogglePlay, Next, ToggleHud, EditLayout,
             Speed, More, Undo, Restore, Start, Step, Pin, Holder, Pass, Retry
         }
         struct Zone
@@ -27,7 +27,9 @@ namespace CourtX
         readonly FiveCourtGame game;
         readonly Camera eye;
         readonly FiveQuestPanel panel;
-        readonly bool gripLayout;
+        public bool GripLayout { get; private set; }
+        public event Action<bool> HudModeChanged;
+        public event Action LayoutEditRequested;
         readonly List<Zone> zones = new List<Zone>(48);
         Zone pressed;
         Vector2 cursor, dragOrigin, previousDrag;
@@ -40,17 +42,9 @@ namespace CourtX
         {
             this.game=game;
             this.eye=eye;
-            this.gripLayout=gripLayout;
+            GripLayout=gripLayout;
             panel=new FiveQuestPanel();
-            if (gripLayout)
-            {
-                panel.Root.localScale*=1.17f;
-                Paper=new Color(.99f,.985f,.96f);
-                Card=Color.white;
-                Muted=new Color(.20f,.30f,.25f);
-                Border=new Color(.50f,.58f,.52f);
-                Floor=new Color(.12f,.26f,.20f);
-            }
+            panel.Root.localScale*=1.17f;
         }
 
         public Vector3 WorldPoint(Vector2 pixels) => panel.Root.TransformPoint(new Vector3(
@@ -202,6 +196,11 @@ namespace CourtX
                     if (game.Page!=1) { game.ShowPage(1); RevealSelectedReplay(); ResetSelection(); }
                     menu=false;
                     break;
+                case Command.ToggleHud:
+                    GripLayout=!GripLayout;
+                    HudModeChanged?.Invoke(GripLayout);
+                    break;
+                case Command.EditLayout: LayoutEditRequested?.Invoke(); break;
                 case Command.Help: help=true; break;
                 case Command.Back: help=false; break;
                 case Command.PausedMenu: menu=true; break;

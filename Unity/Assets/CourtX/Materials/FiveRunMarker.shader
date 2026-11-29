@@ -4,6 +4,7 @@ Shader "CourtX/Running marker"
     {
         _Fill ("Fill", Color) = (0.53,0.96,0.72,1)
         _ScreenMark ("Screen mark", Float) = 0
+        _TaskZone ("Task zone", Float) = 0
     }
     SubShader
     {
@@ -27,6 +28,7 @@ Shader "CourtX/Running marker"
             };
             fixed4 _Fill;
             float _ScreenMark;
+            float _TaskZone;
 
             Varyings vert(float4 vertex : POSITION, float2 band : TEXCOORD1)
             {
@@ -39,7 +41,11 @@ Shader "CourtX/Running marker"
 
             fixed4 frag(Varyings i) : SV_Target
             {
-                if(_ScreenMark < .5 && i.band.x > .5) return fixed4(_Fill.rgb,.21*(1-smoothstep(0,1,i.band.y)));
+                if (_ScreenMark < .5 && i.band.x > .5)
+                {
+                    float fade = 1 - smoothstep(0,1,i.band.y);
+                    return fixed4(_Fill.rgb,lerp(.21,.26,_TaskZone) * fade);
+                }
                 float2 p = i.local;
                 if (_ScreenMark > .5)
                 {
@@ -57,6 +63,7 @@ Shader "CourtX/Running marker"
                 float coverage = saturate(.5 + inside/aa);
                 float edge = saturate(.5 + (.036 - inside)/aa);
                 float glow = .32 * (1 - smoothstep(.036,.13,inside));
+                glow = max(glow,_TaskZone * lerp(.16,.10,smoothstep(0,.82,inside)));
                 return fixed4(lerp(_Fill.rgb,1,.20*edge), coverage*max(.94*edge,glow));
 
             }

@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 namespace CourtX
 {
     // One small binocular overlay. All court positions and labels come from the live round.
-    public sealed class FiveQuestHud : System.IDisposable
+    public sealed partial class FiveQuestHud : System.IDisposable
     {
         readonly FiveCourtGame game;
         readonly Camera eye;
@@ -19,9 +19,11 @@ namespace CourtX
         readonly List<int> indices=new List<int>(1600);
         static readonly Color Panel=new Color(.035f,.085f,.075f,.86f);
         static readonly Color Mark=new Color(.65f,.78f,.70f,.85f);
-        readonly bool gripLayout;
-        readonly Vector2 mapCenter;
-        readonly float mapWidth, markerScale;
+        bool gripLayout;
+        Vector2 mapCenter;
+        float mapWidth, markerScale;
+        readonly Transform arrow;
+        readonly Material arrowInk;
         static readonly Vector2 RoleCenter=new Vector2(.33f,.37f);
         static readonly Vector2 PossessionCenter=new Vector2(0,-.23f);
         static readonly Vector2 CueCenter=new Vector2(0,-.33f);
@@ -33,10 +35,8 @@ namespace CourtX
         public FiveQuestHud(FiveCourtGame owner,Camera camera,bool gripLayout=false)
         {
             game=owner;eye=camera;
-            this.gripLayout=gripLayout;
-            mapCenter=gripLayout?new Vector2(0,.018f):new Vector2(-.43f,.27f);
-            mapWidth=gripLayout?.54f:ClassicMapWidth;
-            markerScale=mapWidth/ClassicMapWidth;
+            LoadPositions();
+            SetLayout(gripLayout);
             root=new GameObject("Quest practice HUD").transform;
             root.SetParent(camera.transform,false);
             root.localPosition=Vector3.forward*1.32f;
@@ -44,6 +44,19 @@ namespace CourtX
             panels=new Material(shader);
             panels.SetInt("_ZTest",(int)CompareFunction.Always);
             panels.renderQueue=3900;
+            arrow=new GameObject("Quest waypoint arrow").transform;
+            arrow.SetParent(camera.transform,false);
+            arrow.localScale=Vector3.one*.105f;
+            arrowInk=new Material(panels);
+            arrowInk.SetTexture("_CourtTex",Resources.Load<Texture2D>("FiveRunArrow"));
+            arrowInk.renderQueue=3902;
+            arrow.gameObject.AddComponent<MeshFilter>().sharedMesh=Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            var arrowRenderer=arrow.gameObject.AddComponent<MeshRenderer>();
+            arrowRenderer.sharedMaterial=arrowInk;
+            arrowInk.EnableKeyword("COURTX_ARROW");
+            arrowRenderer.shadowCastingMode=ShadowCastingMode.Off;
+            arrowRenderer.receiveShadows=false;
+            arrow.gameObject.SetActive(false);
             ink=new Mesh{name="Quest HUD map and panels"};ink.MarkDynamic();
             root.gameObject.AddComponent<MeshFilter>().sharedMesh=ink;
             root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=panels;
@@ -54,6 +67,45 @@ namespace CourtX
             letters.Root.gameObject.SetActive(true);
             root.gameObject.SetActive(false);
         }
+        public void SetLayout(bool hold)
+        {
+            gripLayout=hold;
+            mapCenter=hold?new Vector2(0,.018f):MapHome+offsets.map;
+            mapWidth=hold?.54f:ClassicMapWidth;
+            markerScale=mapWidth/ClassicMapWidth;
+        }
+
+        public void UpdateArrow(bool onCourt)
+        {
+            bool visible=false;
+            if(onCourt&&game.ShowRunTarget)
+            {
+                var delta=FiveRules.World(FiveCoach.RunTarget(game.Live))-eye.transform.position;
+                var right=Vector3.ProjectOnPlane(eye.transform.right,Vector3.up).normalized;
+                float side=Vector3.Dot(delta,right);
+                float ahead=Vector3.Dot(delta,Vector3.Cross(right,Vector3.up));
+                float limit;
+                if(eye.stereoEnabled)
+                {
+                    float Extent(Camera.StereoscopicEye which)
+                    {
+                        var p=eye.GetStereoProjectionMatrix(which);
+                        return (1f+Mathf.Sign(side)*p.m02)/p.m00;
+                    }
+                    limit=Mathf.Max(Extent(Camera.StereoscopicEye.Left),Extent(Camera.StereoscopicEye.Right));
+                }
+                else limit=Mathf.Tan(eye.fieldOfView*.5f*Mathf.Deg2Rad)*eye.aspect;
+                visible=ahead<0||Mathf.Abs(side)>ahead*limit;
+                if(visible)
+                {
+                    var dir=new Vector2(side,Mathf.Min(0,ahead)).normalized;
+                    arrow.localPosition=new Vector3(dir.x*.67f,dir.y*.51f,1.32f);
+                    arrow.localRotation=Quaternion.Euler(0,0,Vector2.SignedAngle(Vector2.down,dir));
+                }
+            }
+            if(arrow.gameObject.activeSelf!=visible)arrow.gameObject.SetActive(visible);
+        }
+
         void Label(Vector2 at, int size, string text, Color color)
         {
             var center = new Vector2(FiveQuestPanel.Width*.5f+at.x*TextUnitsPerMeter,
@@ -64,7 +116,8 @@ namespace CourtX
         {
             letters.Dispose();
             if(root)Destroy(root.gameObject);
-            Destroy(ink);Destroy(panels);
+            if(arrow)Destroy(arrow.gameObject);
+            Destroy(arrowInk);Destroy(ink);Destroy(panels);
         }
         static void Destroy(Object obj)
         {
@@ -167,6 +220,9 @@ namespace CourtX
             Label(Vector2.up*(ownerTop-ownerHeight*.5f),ownerSize,possession,ownerColor);
             Label(Vector2.up*(cueTop-cueHeight*.5f),cueSize,cue,Color.white);
         }
+        static Rect RectExtents(Rect a,Rect b) => UnityEngine.Rect.MinMaxRect(
+            Mathf.Min(a.xMin,b.xMin),Mathf.Min(a.yMin,b.yMin),Mathf.Max(a.xMax,b.xMax),Mathf.Max(a.yMax,b.yMax));
+
         public void Tick(bool visible)
         {
             bool active=visible&&game.Live!=null;
@@ -188,27 +244,28 @@ namespace CourtX
             Color ownerColor=s.holder==s.controlled?new Color(1,.86f,.64f):Color.white;
             string instruction=game.IsDrill?"":FiveCoach.Cue(s,s.controlled)
                 .Replace("按 Q","按 RT").Replace("C 重新组织","暂停后重新组织").Replace("C 可重新组织","暂停后可重新组织").Replace("V 看回放","暂停后看回放");
-            if(game.ShowRunTarget)
-            {
-                var goal=FiveCoach.RunTarget(s);
-                var point=eye.transform.InverseTransformPoint(FiveRules.World(goal,eye.transform.position.y));
-                if(point.z<=0||Mathf.Abs(point.x)>point.z*.8f)
-                {
-                    var bearing=point.z<=0?"后方":point.x<0?"左侧":"右侧";
-                    instruction=bearing+"跑位  "+Vector2.Distance(s.positions[s.controlled],goal).ToString("0.0")+"米  "+instruction;
-                }
-            }
             if(gripLayout)DrawGripHud(s,role,owner,ownerColor,instruction.Trim());
             else
             {
+                mapCenter=MapHome+offsets.map;
                 DrawMap(s);
                 string cue=Wrap(instruction.Trim(),27);
-                Label(RoleCenter,22,role,Color.white);
-                Label(PossessionCenter,28,owner,ownerColor);
-                Label(CueCenter,24,cue,Color.white);
-                Rect(RoleCenter,.43f,.073f,Panel);
-                Rect(PossessionCenter,Mathf.Clamp(.026f*owner.Length+.025f,.18f,.86f),.05f,Panel);
-                if(cue.Length>0)Rect(CueCenter,Mathf.Min(.80f,.024f*Mathf.Min(27,instruction.Length)+.04f),.085f,Panel);
+                var roleBox=BoxAt(RoleCenter+offsets.role,.43f,.073f);
+                var ownerBox=BoxAt(PossessionCenter+offsets.status,Mathf.Clamp(.026f*owner.Length+.025f,.18f,.86f),.05f);
+                var cueBox=BoxAt(CueCenter+offsets.status,Mathf.Min(.80f,.024f*Mathf.Min(27,instruction.Length)+.04f),.085f);
+                Label(roleBox.center,22,role,Color.white);
+                Label(ownerBox.center,28,owner,ownerColor);
+                Label(cueBox.center,24,cue,Color.white);
+                Rect(roleBox.center,roleBox.width,roleBox.height,Panel);
+                Rect(ownerBox.center,ownerBox.width,ownerBox.height,Panel);
+                if(cue.Length>0)Rect(cueBox.center,cueBox.width,cueBox.height,Panel);
+                if(EditingLayout)
+                {
+                    frames[(int)Item.Map]=BoxAt(mapCenter,mapWidth+.014f,mapWidth*14/15+.014f);
+                    frames[(int)Item.Role]=roleBox;
+                    frames[(int)Item.Status]=cue.Length==0?ownerBox:RectExtents(ownerBox,cueBox);
+                    DrawEditor();
+                }
             }
             ink.Clear();ink.SetVertices(vertices);ink.SetColors(colors);ink.SetTriangles(indices,0);
             letters.Flush();

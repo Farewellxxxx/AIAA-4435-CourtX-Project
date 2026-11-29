@@ -25,7 +25,7 @@ public static class FiveWaypointReview
         try
         {
             var game=scene.GetRootGameObjects().SelectMany(root=>root.GetComponentsInChildren<FiveCourtGame>(true)).Single();
-            game.player.SendMessage("Awake");
+            ReactiveReview.InvokeInEditor(game.player,"Awake");
             game.Role=4;
             game.StartPractice();
             var actors=new FiveActors(game);
@@ -59,7 +59,7 @@ public static class FiveWaypointReview
         try
         {
             var game=scene.GetRootGameObjects().SelectMany(root=>root.GetComponentsInChildren<FiveCourtGame>(true)).Single();
-            game.player.SendMessage("Awake");
+            ReactiveReview.InvokeInEditor(game.player,"Awake");
             game.Play=FivePlay.Screen;game.Role=0;game.StartPractice();
             var s=game.Live;
             s.phase=2;
@@ -70,7 +70,9 @@ public static class FiveWaypointReview
             var eye=game.player.eyes;
             game.player.transform.position=FiveRules.World(s.positions[0]);
             eye.transform.LookAt(FiveRules.World(s.positions[4],.70f));
-            new FiveActors(game).Apply();
+            var actors=new FiveActors(game);
+            game.StepPractice(1f/60);
+            actors.Apply();
             Directory.CreateDirectory(ReactiveReview.Folder);
             Capture(eye,Path.Combine(ReactiveReview.Folder,"set-screen.png"));
         }
@@ -107,7 +109,7 @@ public static class FiveWaypointReview
         try
         {
             var game=scene.GetRootGameObjects().SelectMany(root=>root.GetComponentsInChildren<FiveCourtGame>(true)).Single();
-            game.player.SendMessage("Awake");
+            ReactiveReview.InvokeInEditor(game.player,"Awake");
             game.Role=4;
             game.SaveFolder=Path.Combine(ReactiveReview.Folder,"waypoint-records");
             game.StartPractice();
@@ -161,7 +163,7 @@ public static class FiveWaypointReview
             actors.Apply();
             Check(actors.ArrivalOpacity==0,"A pending new waypoint does not keep prior feedback visible.");
             s.time=0; // Leave the fixture round unarchived when starting another.
-            game.SendMessage("BeginRound",FiveDrill.Create(FivePlay.Horns,2,true));
+            ReactiveReview.InvokeInEditor(game,"BeginRound",FiveDrill.Create(FivePlay.Horns,2,true));
             s=game.Live;
             s.positions[s.controlled]=new Vector2(-5,10);
             actors.Apply();
@@ -180,6 +182,15 @@ public static class FiveWaypointReview
             Check(tee&&tee.gameObject.activeInHierarchy,"The planted screen shows its T.");
             Check(Vector3.Dot(tee.up,FiveRules.World(s.positions[6]-s.positions[4]).normalized)>.98f,
                 "The crossbar faces the defender.");
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || COURTX_QUEST
+            game.StepPractice(1f/60);actors.Apply();
+            var toX2=FiveRules.World(s.positions[6]-s.positions[4]).normalized;
+            Check(Vector3.Dot(game.actors[4].transform.forward,toX2)>.999f,
+                "O5's chest faces X2 while the screen is planted.");
+            var offset=tee.position-FiveRules.World(s.positions[4],tee.position.y);
+            Check(offset.magnitude<.36f&&Vector3.Dot(offset,toX2)>.23f&&Vector3.Dot(tee.up,toX2)>.999f,
+                "The T is close to O5's feet with its crossbar on X2's side.");
+#endif
             s.positions[0]=s.positions[4]+new Vector2(1.0f,-.8f);
             game.StepPractice(1f/60);actors.Apply();
             Check(!tee.gameObject.activeInHierarchy,"The T clears when the ball handler passes the screen.");
@@ -226,10 +237,18 @@ public static class FiveWaypointReview
             screen.positions[0]=pick+new Vector2(.95f,.62f);
             for(int k=0;k<300;k++)FiveRules.Step(screen,1f/60,0);
             Check(screen.screenActive&&Vector2.Distance(screen.positions[4],pick)<.1f,"Pausing before the shoulder keeps the screen planted.");
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || COURTX_QUEST
+            Check(Vector2.Dot(screen.facing[4],(screen.positions[6]-pick).normalized)>.999f,
+                "O5 keeps facing X2 while the guard waits.");
+#endif
             Check(Vector2.Distance(screen.positions[6],pick)>.59f&&screen.positions[6].x<pick.x,"X2 stays on the screened side until the guard clears.");
             screen.positions[0]=pick+new Vector2(1.1f,-.65f);
             for(int k=0;k<60;k++)FiveRules.Step(screen,1f/60,0);
             Check(!screen.screenActive&&Vector2.Distance(screen.positions[4],pick)>.7f,"After the guard passes the shoulder, O5 rolls.");
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || COURTX_QUEST
+            Check(Vector2.Dot(screen.facing[4],screen.velocities[4].normalized)>.99f,
+                "The rolling screener turns with his movement after the guard clears.");
+#endif
         }
     }
 

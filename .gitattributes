@@ -1,3 +1,5 @@
 # Keep the shipped Unity player byte-for-byte identical on every checkout.
 Player/win-x64/** binary
+/Downloads/*.zip binary
+/Downloads/*.apk binary
 *.cmd text eol=crlf

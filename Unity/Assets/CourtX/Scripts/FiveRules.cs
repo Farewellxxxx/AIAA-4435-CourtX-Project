@@ -281,6 +281,14 @@ namespace CourtX
                 }
             }
             Refresh(s);
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || COURTX_QUEST)
+            // Use the defender's position after movement so the planted screener faces X2.
+            if(human!=4&&!s.pinned[4]&&s.holder==0&&FiveCoach.Planted(s,4)&&FiveCoach.ActiveScreened(s)==1)
+            {
+                var toward=s.positions[6]-s.positions[4];
+                if(toward.sqrMagnitude>.0001f)s.facing[4]=toward.normalized;
+            }
+#endif
         }
     }
 }

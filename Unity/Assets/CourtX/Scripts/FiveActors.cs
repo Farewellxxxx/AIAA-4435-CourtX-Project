@@ -50,11 +50,16 @@ namespace CourtX
         static Mesh GroundMesh(Mesh quad)
         {
             if(ringMesh)return ringMesh;
-            // The ground shader paints the flat quad. A translucent 13-cm lip catches
-            // the eye at shallow viewing angles and fades out before obscuring a shoe.
+            // Local -Z is up after the marker is laid flat. Height stays in world metres.
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || COURTX_QUEST)
+            const float rimHeight=1.02f;
+#else
+            const float rimHeight=.13f;
+#endif
             const int segments=64;
             var verts=new System.Collections.Generic.List<Vector3>(quad.vertices);
             var indices=new System.Collections.Generic.List<int>(quad.triangles);
+            // The first coordinate selects the rim; the second runs from floor to waist.
             var band=new System.Collections.Generic.List<Vector2>();
             for(int i=0;i<verts.Count;i++)band.Add(Vector2.zero);
             int first=verts.Count;
@@ -62,7 +67,7 @@ namespace CourtX
             {
                 float a=i*2*Mathf.PI/segments;
                 var rim=new Vector3(Mathf.Sin(a),Mathf.Cos(a),0)*.41f;
-                verts.Add(rim);verts.Add(rim+Vector3.back*.13f);
+                verts.Add(rim);verts.Add(rim+Vector3.back*rimHeight);
                 band.Add(Vector2.right);band.Add(Vector2.one);
                 if(i==segments)break;
                 int k=first+2*i;
@@ -84,6 +89,9 @@ namespace CourtX
             renderer.receiveShadows=false;
             var properties=new MaterialPropertyBlock();
             properties.SetFloat("_ScreenMark",screen?1f:0f);
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || COURTX_QUEST)
+            if(!screen)properties.SetFloat("_TaskZone",1f);
+#endif
             properties.SetColor("_Fill",screen?Color.white:RunTint);
             renderer.SetPropertyBlock(properties);
             obj.SetActive(false);
@@ -119,10 +127,15 @@ namespace CourtX
             {
                 var toward=(s.positions[5+defender]-s.screenPoint).normalized;
                 if(toward.sqrMagnitude<.01f)toward=Vector2.right;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || COURTX_QUEST)
+                // Keep the stem between O5's shoes and the crossbar in front of his toes.
+                screenMark.position=FiveRules.World(s.screenPoint+toward*.30f,.04f);
+#else
                 // Offset along the face of the screen so neither player's shoes cover the crossbar.
                 var along=new Vector2(-toward.y,toward.x);
                 if(Vector2.Dot(along,s.positions[s.controlled]-s.screenPoint)<0)along=-along;
                 screenMark.position=FiveRules.World(s.screenPoint+toward*.43f+along*.53f,.04f);
+#endif
                 screenMark.rotation=Quaternion.LookRotation(Vector3.up,FiveRules.World(toward));
             }
         }

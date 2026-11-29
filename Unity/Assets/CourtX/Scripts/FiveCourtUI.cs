@@ -10,6 +10,9 @@ namespace CourtX
         static readonly Color Paper=new Color(.967f,.961f,.935f),White=new Color(.998f,.994f,.978f),Ink=new Color(.10f,.21f,.18f),Muted=new Color(.40f,.46f,.41f),Border=new Color(.85f,.86f,.80f),Green=new Color(.20f,.35f,.25f);
         static Font font,serif;static GUIStyle body,small,title,heading,button,badge,possession;
         static GUIStyle hudTitle,hudInfo,hudCue,hudCenter,miniNumber;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX)
+        static Texture2D runningArrow;
+#endif
 #if UNITY_ANDROID && !UNITY_EDITOR
         static GUIStyle touchButton;
         static float historyTouchStartY,historyTouchScroll;
@@ -225,6 +228,9 @@ namespace CourtX
                 Box(365,236,710,340,White);
                 Text(415,275,600,35,"即时演练 · 回合结果",small);
                 TextFit(R(415,336,610,90),FiveDrill.Summary(g.Live),title);
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+                ReleaseSelector(g,700,451,318);
+#endif
                 if(Button(415,460,250,54,"下一轮即时演练  →",true))g.StartDrill();
 #if UNITY_ANDROID && !UNITY_EDITOR
                 if(Button(683,460,250,54,"查看本轮回放")){g.SelectReplay(g.SelectedReplayId);ChangeTab();}
@@ -251,6 +257,9 @@ namespace CourtX
                 ?"你控制 "+FiveRules.Number(g.Live.controlled)+" "+FiveRules.Roles[g.Live.controlled]+"。继续后将回到暂停时的场上位置。"
                 :"每轮随机抽取一个回合并分配角色。观察队友和防守人的位置，自己决定如何处理球。";
             Text(122,310,502,105,description,body);
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+            ReleaseSelector(g,122,396,320);
+#endif
             if(paused)
             {
                 if(Button(122,471,220,58,"继续本轮  →",true))g.ResumePractice();
@@ -260,9 +269,26 @@ namespace CourtX
 #if UNITY_ANDROID && !UNITY_EDITOR
             Text(122,583,510,84,"左侧摇杆移动，滑动空白区域转向。用准星瞄准队友或篮筐，点右侧出球按钮。",small);
 #else
-            Text(122,583,510,84,"WASD 移动，鼠标转向。持球时用准星瞄准队友或篮筐，按 Q 传球或投篮。",small);
+            Text(122,583,510,84,"WASD 移动，鼠标转向。持球时用准星瞄准队友或篮筐，按 "+g.ReleaseKeyLabel+" 传球或投篮。",small);
 #endif
         }
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+        static void ReleaseSelector(FiveCourtGame g,float x,float y,float width)
+        {
+            Text(x,y,width,23,"出球按键",small);
+            float gap=4,unit=(width-3*gap)/7f;
+            for(int i=0;i<FiveReleaseInput.Options.Length;i++)
+            {
+                var option=FiveReleaseInput.Options[i];
+                float w=unit*(i<2?1:i==2?2:3);
+                string label=option.label;
+                if(option.key==KeyCode.Mouse0 && button.CalcSize(new GUIContent(label)).x>w*scale-2)
+                    label="左键";
+                if(Button(x,y+25,w,36,label,g.ReleaseInput.Key==option.key))g.ReleaseInput.Select(i);
+                x+=w+gap;
+            }
+        }
+#endif
         static void CancelDrag()
         {dragBoard?.EndEdit();dragBoard=null;drag=-1;if(courtControl!=0&&GUIUtility.hotControl==courtControl)GUIUtility.hotControl=0;courtControl=0;}
         static void ResetSelection(){CancelDrag();selected=hover=-1;prior=null;}
@@ -388,6 +414,9 @@ namespace CourtX
                 if(Button(x-11,750,22,25,"◆",Mathf.Abs(marker.time-b.Time)<.08f))
                 {CancelDrag();b.Seek(marker.time);}
             }
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+            if(markerLabel.Contains("按 Q"))markerLabel=markerLabel.Replace("按 Q","按 "+g.ReleaseKeyLabel);
+#endif
             TextFit(R(973,750,205,25),markerLabel,small);
             float time=GUI.HorizontalSlider(R(trackStart-6,780,trackWidth+12,19),b.Time,b.Start,end);
             if(Mathf.Abs(time-b.Time)>.015f){CancelDrag();b.Seek(time);}
@@ -461,6 +490,9 @@ namespace CourtX
                 }
             }
             bool legacyReplay=g.Page==1&&s.playbookVersion==0;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+            ReleaseSelector(g,1198,706,224);
+#endif
             string startLabel=legacyReplay?"选择新版战术练习":"以 "+FiveRules.Number(g.Role)+" "+FiveRules.Roles[g.Role]+" 开始练习";
             if(Button(1198,788,224,54,startLabel,true))
             {
@@ -480,6 +512,9 @@ namespace CourtX
             Text(1201,475,216,80,"拖动时间轴回看球权变化。暂停后可拖动球员观察补防。",small);
             if(selected>=0&&b.State.pinned[selected]&&Button(1198,577,224,38,"解除固定 "+FiveRules.Number(selected)))
                 b.SetPinned(selected,false);
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+            ReleaseSelector(g,1198,706,224);
+#endif
             if(Button(1198,788,224,54,"下一轮即时演练  →",true)){g.StartDrill();ChangeTab();}
         }
         static void HandleCourt(FiveCourtGame g)
@@ -625,7 +660,7 @@ namespace CourtX
             if(g.CanActWithBall&&g.Target>=0)ownership+=g.Target==FiveActors.RimTarget?"  ·  投篮":"  ·  传给 "+FiveRules.Number(g.Target);
 #else
             if(g.CanActWithBall&&g.Target>=0)
-                ownership+=g.Target==FiveActors.RimTarget?"  ·  Q 投篮":"  ·  Q 传给 "+FiveRules.Number(g.Target);
+                ownership+="  ·  "+g.ReleaseKeyLabel+(g.Target==FiveActors.RimTarget?" 投篮":" 传给 "+FiveRules.Number(g.Target));
 #endif
             float width=possession.CalcSize(new GUIContent(ownership)).x+20*hud.Scale;
             float height=Mathf.Max(23*hud.Scale,possession.lineHeight+5*hud.Scale);
@@ -642,6 +677,16 @@ namespace CourtX
             var target=FiveCoach.RunTarget(s);
             var marker=FiveRules.World(target);
             if(!TryWaypointEdge(eye,hud,marker,out var tag,out var direction,out var opacity))return;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX)
+            if(!runningArrow)runningArrow=Resources.Load<Texture2D>("FiveRunArrow");
+            var matrix=GUI.matrix;
+            var tint=GUI.color;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg-90f,tag.center);
+            GUI.color=new Color(1f,1f,1f,opacity);
+            GUI.DrawTexture(tag,runningArrow);
+            GUI.color=tint;
+            GUI.matrix=matrix;
+#else
             var color=Color.Lerp(FiveActors.RunTint,Color.white,.30f);
             color.a=opacity;
             float radius=tag.width*.32f;
@@ -656,6 +701,7 @@ namespace CourtX
             FiveCourtView.Line(tail-side,tip,outline,border);
             FiveCourtView.Line(tail+side,tip,color,width);
             FiveCourtView.Line(tail-side,tip,color,width);
+#endif
         }
 
         static void Practice(FiveCourtGame g,Camera eye,PracticeLayout hud)
@@ -678,6 +724,8 @@ namespace CourtX
                 var cue=FiveCoach.Cue(s,s.controlled);
 #if UNITY_ANDROID && !UNITY_EDITOR
                 cue=cue.Replace("按 Q","点出球按钮").Replace("按 C 重新组织","点「重组」重新组织").Replace("C 可重新组织","点「重组」可重新组织");
+#elif (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !COURTX_QUEST
+                cue=cue.Replace("按 Q","按 "+g.ReleaseKeyLabel);
 #endif
                 TextFit(instruction,cue,hudCue);
             }
@@ -687,7 +735,7 @@ namespace CourtX
 #else
             string controls="WASD 移动    鼠标转向    ";
             if(g.ShowRunTarget)controls+="F 跑位    ";
-            if(g.CanActWithBall)controls+="Q 传球 / 投篮    ";
+            if(g.CanActWithBall)controls+=g.ReleaseKeyLabel+" 传球 / 投篮    ";
             if(!g.IsDrill)controls+="C 重组    ";
             controls+="V 回放    Esc 暂停";
             GUI.Label(keys,controls,hudCenter);

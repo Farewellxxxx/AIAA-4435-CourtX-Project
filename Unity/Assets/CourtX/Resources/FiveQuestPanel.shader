@@ -20,6 +20,7 @@ Shader "CourtX/Quest Panel"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local _ COURTX_ARROW
             #include "UnityCG.cginc"
 
             struct Input
@@ -54,6 +55,9 @@ Shader "CourtX/Quest Panel"
             }
             fixed4 frag(Varyings i) : SV_Target
             {
+                #if defined(COURTX_ARROW)
+                return tex2D(_CourtTex, i.uv);
+                #endif
                 if (i.source > 1.5h) return i.color * tex2D(_CourtTex, i.uv);
                 if (i.source > 0.5h) return i.color;
                 return fixed4(i.color.rgb, i.color.a * tex2D(_MainTex, i.uv).a);

@@ -2,26 +2,22 @@
 
 先在战术板看懂一次配合，再选一名进攻球员，用第一人称练习跑位、传球和投篮。中锋提中、后卫发起、射手战术各有三种 2–3 联防反应。「即时演练」随机抽取其中一题，让你根据场上防守决定如何处理球。结束后可以在「即时回放」看本轮实际跑位和球路。
 
-## Quest 3 试玩版
+## 下载与安装
 
-两个应用可以同时装在同一台 Quest 3 上，各自保存练习记录。安装后在头显的「应用库 → 未知来源」里按名称打开，拔掉 USB 线即可玩。[Quest 发布页](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/tag/quest-v0.7.4) · [两版一起下载（ZIP）](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/quest-v0.7.4/CourtX-Quest-Compare.zip)
-
-| 应用 | 球场上的地图和提示 | 单独下载 |
+| 想做什么 | 下载 | 拿到文件后 |
 | --- | --- | --- |
-| CourtX Quest · 经典版 0.7.2 | 小地图与文字常显 | [经典版 APK](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/quest-v0.7.4/CourtX-Quest-0.7.2.apk) |
-| CourtX Quest Grip · 握键版 0.7.4 | 右手中指按住侧面的握键，在正中查看地图与文字，松手收起 | [握键版 APK](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/quest-v0.7.4/CourtX-Quest-Grip-0.7.4.apk) |
+| 在 Windows 上玩 | [Windows x64 · 0.7.10](https://raw.githubusercontent.com/Farewellxxxx/AIAA-4435-CourtX-Project/main/Downloads/CourtX-Windows-0.7.10.zip) | 完整解压，打开 `CourtX-Windows` 文件夹，双击 `CourtX.exe`。 |
+| 在 Mac 上玩 | [macOS 通用版 · 0.7.10](https://raw.githubusercontent.com/Farewellxxxx/AIAA-4435-CourtX-Project/main/Downloads/CourtX-macOS-0.7.10.zip) | 完整解压，双击 `CourtX.app`。支持 Apple 芯片和 Intel。 |
+| 在 Quest 3 上玩 | [Quest 3 安装包 · 0.7.11](https://raw.githubusercontent.com/Farewellxxxx/AIAA-4435-CourtX-Project/main/Downloads/CourtX-Quest-0.7.11.apk) | 用 USB 连接已开启开发者模式的头显，允许 USB 调试后安装。戴上头显，在「应用库 → 未知来源」打开 **CourtX Quest**。 |
+| 自己改头显版 | [Quest 开发交接包 · 0.7.11](https://raw.githubusercontent.com/Farewellxxxx/AIAA-4435-CourtX-Project/main/Downloads/CourtX-Quest-0.7.11-Handoff.zip) | 完整解压，先读 `先读我.md`。里面有 Unity 工程、正式版 APK，以及生成独立测试应用 **CourtX Classroom** 的构建入口。 |
 
-## Windows、macOS 和 Android 手机版 v0.7.0
+[GitHub 发布页](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/tag/v0.7.11) · [Quest 安装和开发交接说明](docs/QUEST_HANDOFF_ZH.md) · [各平台操作手册](docs/FIVE_PLAYER_GUIDE_ZH.md) · [文件校验值（SHA-256）](Downloads/SHA256SUMS.txt)
 
-Windows 和 Mac 下载 ZIP 并完整解压，Android 设备下载 APK。三个版本都可以离线玩。[GitHub 发布页](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/tag/v0.7.0)
+第一次玩可以在「战术板」选择「中锋提中」，看一遍示范，再进入场上练习。电脑上用 WASD 移动、鼠标转头，瞄准队友或篮筐后按出球键。默认是 Q，也可以选 E、回车或鼠标左键。
 
-| 系统 | 下载 | 启动方式 |
-| --- | --- | --- |
-| Windows x64 | [Windows 试玩包](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/v0.7.0/CourtX-Windows-x64.zip) | 双击 `Start-CourtX.cmd` |
-| macOS · M 系列或 Intel | [Mac 通用试玩包](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/v0.7.0/CourtX-macOS-Universal.zip) | 双击 `CourtX.app` |
-| Android · 64 位 ARM 手机或平板 | [Android 安装包](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/download/v0.7.0/CourtX-Android-arm64.apk) | 在设备上打开 APK 安装，然后横屏启动 CourtX |
+Quest 3 在同一个应用里提供「常显」和「按住 Grip」两种模式。常显时按 **B → 调整场上布局**，右手指向框后按住 RT 拖动，松开放下。点「完成」会保存到下次启动。换人时可以点「恢复默认」，再点「完成」。
 
-第一次玩可以在「战术板」选择「中锋提中」，看一遍示范，再点右下角以推荐角色开始。电脑上用 WASD 移动，鼠标转头，瞄准队友或篮筐后按 Q 传球或投篮。Android 上用左下摇杆移动，滑动场地转头，瞄准后点右下角的出球按钮。[首次打开与完整操作](docs/FIVE_PLAYER_GUIDE_ZH.md)
+手机版仍可从 [Android 手机和平板历史发布页](https://github.com/Farewellxxxx/AIAA-4435-CourtX-Project/releases/tag/v0.7.0) 下载。
 
 ## 从 Windows 仓库副本启动
 

@@ -2,8 +2,7 @@ param(
     [string]$EditorPath,
     [string]$StageRoot = (Join-Path ([IO.Path]::GetTempPath()) 'CourtX-Quest-Build'),
     [string]$OutputPath,
-    [string]$ExecuteMethod = 'FiveQuestBuild.Build',
-    [switch]$GripTrial
+    [string]$ExecuteMethod = 'FiveQuestBuild.Build'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,17 +22,10 @@ if (Test-Path -LiteralPath $stage) {
 }
 $packageId = 'com.courtx.fiveplayer.quest'
 $appLabel = 'CourtX Quest'
-$versionName = '0.7.2'
+$versionName = '0.7.11'
 $defines = 'COURTX_QUEST'
 $fileName = 'CourtX-Quest.apk'
-if ($GripTrial) {
-    $packageId += '.grip'
-    $appLabel += ' Grip'
-    $versionName = '0.7.4'
-    $defines += ';COURTX_QUEST_GRIP'
-    $fileName = 'CourtX-Quest-Grip.apk'
-}
-if (!$OutputPath) { $OutputPath = Join-Path $repo "Preview/Playtests/Quest/$fileName" }
+if (!$OutputPath) { $OutputPath = Join-Path $repo "Unity/Builds/$versionName/Quest/$fileName" }
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
 $env:COURTX_QUEST_APK = $OutputPath
 
@@ -108,7 +100,7 @@ if ($ExecuteMethod -eq 'FiveQuestBuild.Build') {
     }
     $aapt = Join-Path $buildTools 'aapt.exe'
     $badging = & $aapt dump badging $OutputPath
-    if ($LASTEXITCODE -ne 0 -or !($badging -like "package: name='$packageId' versionCode='704' versionName='$versionName'*") -or
+    if ($LASTEXITCODE -ne 0 -or !($badging -like "package: name='$packageId' versionCode='711' versionName='$versionName'*") -or
             $badging -notcontains "application-label:'$appLabel'" -or
             ($badging -join "`n") -notmatch "(?m)^native-code: 'arm64-v8a'\s*$") { throw 'Unexpected Quest APK identifier, version, label or ABI.' }
     $manifestTree = & $aapt dump xmltree $OutputPath AndroidManifest.xml
