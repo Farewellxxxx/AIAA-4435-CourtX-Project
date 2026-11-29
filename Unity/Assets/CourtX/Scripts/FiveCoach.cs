@@ -47,14 +47,76 @@ namespace CourtX
             return null;
         }
 
+        static bool ShooterCut(FiveState s) => IsGuidedPlayer(s,0)&&s.play==FivePlay.Horns&&
+            (s.phase>0||s.flight?.from==0&&s.flight.to==1||s.pendingGuidedCatch&&s.holder==1);
+
+        static Vector2 GuardSpot(FiveState s,int phase) => FiveZoneBook.Frame(s.play,s.branch,phase).offense[0];
+
+        static bool HoldingPick(FiveState s) => !s.demo&&!s.pickReleased&&s.play==FivePlay.Screen&&
+            (s.phase==2||s.drill!=null&&s.phase==s.drill.decisionPhase&&s.drill.stage==FiveDrillStage.Prefix);
+
+        internal static bool Planted(FiveState s,int id) => id==4&&s.guided&&s.playbookVersion>=2&&!s.demo&&
+            s.play==FivePlay.Screen&&(s.phase==1||HoldingPick(s))&&s.screenActive;
+
+        static float ScreenTolerance(FiveState s,int id)
+        {
+            if(IsGuidedPlayer(s,id))return PlayerArrival;
+            return !s.demo&&s.play==FivePlay.Screen?.20f:Arrival;
+        }
+
+        internal static void TrackLandmarks(FiveState s)
+        {
+            if(ShooterCut(s)&&s.shooterLandmarks<2&&
+                Vector2.Distance(s.positions[0],GuardSpot(s,2+s.shooterLandmarks))<=PlayerArrival)
+                s.shooterLandmarks++;
+            if(!HoldingPick(s)||!s.screenActive||s.holder!=0)return;
+            var pick=s.positions[4];
+            var guard=s.positions[0];
+            // Crossing on the exit side releases the pick. A wide drive that already reached
+            // the opening also counts; no particular shoulder coordinate has to be stepped on.
+            var beyond=guard-pick;
+            if(beyond.y<-.35f&&(beyond.x>.35f||Vector2.Distance(guard,GuardSpot(s,2))<=PlayerArrival))
+            {
+                s.pickReleased=true;
+                if(s.controlled==4)s.playerSpotReached=false;
+            }
+        }
+
+        internal static void HoldPick(FiveState s)
+        {
+            if(!HoldingPick(s))return;
+            var frame=FiveZoneBook.Frame(s.play,s.branch,1);
+            s.targets[4]=frame.offense[4];
+            s.targets[6]=Vector2.MoveTowards(frame.defense[1],s.positions[0],.32f);
+            s.screener=4;s.screenPoint=s.positions[4];
+            s.screenActive=Vector2.Distance(s.screenPoint,s.targets[4])<=ScreenTolerance(s,4);
+        }
+
+        public static Vector2 AssistedTarget(FiveState s)
+        {
+            if(HoldingPick(s)&&s.controlled==0)
+            {
+                var pick=FiveZoneBook.Frame(s.play,s.branch,1).offense[4];
+                if(s.positions[0].y>pick.y+.12f)return pick+new Vector2(1.05f,0);
+            }
+            return RunTarget(s);
+        }
+
         static Vector2 Destination(FiveState s,FiveZoneFrame frame,int id)
         {
+            if(IsGuidedPlayer(s,id))
+            {
+                if(id==4&&frame.id=="hp-entry")return FiveZoneBook.Frame(s.play,s.branch,2).offense[4];
+                if(id==0&&ShooterCut(s))return GuardSpot(s,s.shooterLandmarks==0?2:3);
+                if(id==0&&s.play==FivePlay.Screen&&(s.phase==1||s.phase==2))return GuardSpot(s,2);
+            }
+            if(id==4&&HoldingPick(s))return FiveZoneBook.Frame(s.play,s.branch,1).offense[4];
             var route=Route(frame);
             if(route!=null&&s.routePoint<route.via.Length)
             {
                 if(id==route.player)return route.via[s.routePoint];
                 // Keep the ball screen set until the dribbler clears 05's shoulder.
-                if(frame.id=="gd-gap"&&id==4)
+                if(frame.id=="gd-gap"&&id==4&&s.demo)
                     return FiveZoneBook.Frame(s.play,s.branch,s.phase-1).offense[id];
             }
             return frame.offense[id];
@@ -70,12 +132,19 @@ namespace CourtX
             if(s==null||!s.guided||s.playbookVersion<2||s.demo||s.success||s.turnover||s.flight?.shot==true)return false;
             if(s.drill!=null)return FiveDrill.AwaitingPlayer(s)&&
                 Vector2.Distance(s.positions[s.controlled],RunTarget(s))>PlayerArrival;
+            if(ShooterCut(s))return s.shooterLandmarks<2;
+            if(s.play==FivePlay.Screen&&s.controlled==0&&s.phase==1)return false;
             return !InPlace(s,s.controlled);
         }
 
         public static bool InPlace(FiveState s,int id)
         {
             bool player=IsGuidedPlayer(s,id);
+            if(player&&id==0)
+            {
+                if(ShooterCut(s))return s.phase<2||s.shooterLandmarks>=(s.phase==2?1:2);
+                if(s.play==FivePlay.Screen&&s.phase==1)return true;
+            }
             return player&&s.playerSpotReached||
                 Vector2.Distance(s.positions[id],Destination(s,Current(s),id))<=(player?PlayerArrival:Arrival);
         }
@@ -83,13 +152,16 @@ namespace CourtX
         static bool Set(FiveState s,FiveZoneFrame frame)
         {
             var route=Route(frame);
-            if(route!=null&&s.routePoint<route.via.Length)return false;
+            if(route!=null&&s.routePoint<route.via.Length&&!IsGuidedPlayer(s,route.player))return false;
+            if(s.play==FivePlay.Screen&&!s.demo&&s.phase==1&&!s.screenActive)return false;
+            if(HoldingPick(s)&&s.drill==null)return false;
             for(int i=0;i<5;i++)
             {
                 if(s.drill!=null)
                 {
-                    if(i!=s.controlled&&!FiveDrill.AtMark(s,i,frame.offense[i],Arrival)||
-                        !FiveDrill.AtMark(s,5+i,frame.defense[i],.72f))return false;
+                    var set=HoldingPick(s)?FiveZoneBook.Frame(s.play,s.branch,1):frame;
+                    if(i!=s.controlled&&!FiveDrill.AtMark(s,i,i==4?set.offense[i]:frame.offense[i],Arrival)||
+                        !FiveDrill.AtMark(s,5+i,i==1?set.defense[i]:frame.defense[i],.72f))return false;
                 }
                 else if(!InPlace(s,i)||Vector2.Distance(s.positions[5+i],frame.defense[i])>.72f)return false;
             }
@@ -111,6 +183,8 @@ namespace CourtX
             if(s.flight!=null&&s.flight.to==id)return "保持接球位置，准备接 "+FiveRules.Number(s.flight.from)+" 的传球。";
             if(s.pendingGuidedCatch&&s.holder==id)return InPlace(s,id)?"已提前接球，保持球权，等队友完成这次落位。":"已提前接球，带球到高亮圈完成落位。";
             if(s.holder==id&&s.holder!=frame.holder)return "瞄准 "+FiveRules.Number(frame.holder)+" 按 Q 回传，重新衔接当前配合。";
+            if(id==0&&ShooterCut(s)&&s.shooterLandmarks<2)
+                return s.shooterLandmarks==0?"切到篮下。":"跑到右底角。";
             if(!InPlace(s,id))return (s.holder==id?"带球到高亮圈。":"跑到高亮圈。")+frame.tasks[id];
             if(s.holder==id)
             {
@@ -133,7 +207,7 @@ namespace CourtX
             s.screener=screen.screener;
             s.screenActive=!stopped&&s.screener>=0&&
                 Vector2.Distance(s.positions[s.screener],screen.offense[s.screener])<=
-                    (IsGuidedPlayer(s,s.screener)?PlayerArrival:Arrival);
+                    ScreenTolerance(s,s.screener);
             if(s.screener>=0)s.screenPoint=s.positions[s.screener];
             for(int i=0;i<5;i++)
             {
@@ -142,6 +216,7 @@ namespace CourtX
                 s.tasks[i]=Cue(s,i);
                 s.tasks[5+i]=frame.tasks[5+i];
             }
+            if(!stopped)HoldPick(s);
         }
 
         public static int ActiveScreened(FiveState s) =>
@@ -149,34 +224,40 @@ namespace CourtX
 
         static FiveZoneFrame Screen(FiveState s,FiveZoneFrame frame)
         {
-            if(frame.id=="gd-gap"&&s.routePoint==0)
+            if(HoldingPick(s))return FiveZoneBook.Frame(s.play,s.branch,1);
+            if(s.demo&&frame.id=="gd-gap"&&s.routePoint==0)
                 return FiveZoneBook.Frame(s.play,s.branch,s.phase-1);
             return frame;
         }
 
         public static Vector2 RouteDefender(FiveState s,int actor,Vector2 from,Vector2 next)
         {
-            if(!s.guided||s.playbookVersion<2||!s.screenActive||actor<5)return next;
-            var screen=Screen(s,Current(s));
-            if(actor!=5+screen.screened)return next;
-            const float gap=.64f;
-            if((next-s.screenPoint).sqrMagnitude>=gap*gap)return next;
-            var normal=(from-s.screenPoint).normalized;
+            if(!s.guided||s.playbookVersion<2||actor<5)return next;
+            // X2 still has to get around O5's body as O5 begins to roll.
+            bool trailing=!s.demo&&s.play==FivePlay.Screen&&actor==6&&s.phase==2&&s.pickReleased;
+            if(!trailing&&(!s.screenActive||actor!=5+Screen(s,Current(s)).screened))return next;
+            Vector2 obstacle=trailing?s.positions[4]:s.screenPoint;
+            float gap=!s.demo&&s.play==FivePlay.Screen?.76f:.64f;
+            if((next-obstacle).sqrMagnitude>=gap*gap)return next;
+            var normal=(from-obstacle).normalized;
             if(normal.sqrMagnitude<.01f)normal=Vector2.left;
             var tangent=new Vector2(-normal.y,normal.x);
             if(Vector2.Dot(tangent,s.targets[actor]-from)<0)tangent=-tangent;
-            return s.screenPoint+(normal*gap+tangent*(next-from).magnitude).normalized*gap;
+            return obstacle+(normal*gap+tangent*(next-from).magnitude).normalized*gap;
         }
 
         internal static void Next(FiveState s)
         {
+            var last=Destination(s,Current(s),s.controlled);
+            bool reached=s.playerSpotReached;
             s.phase++;
             s.teachingCatchCueUntil=0;
             s.phaseAge=0;
             s.settledAge=0;
             s.pendingGuidedCatch=false;
-            s.playerSpotReached=false;
             s.routePoint=0;
+            s.playerSpotReached=reached&&Vector2.Distance(last,Destination(s,Current(s),s.controlled))<=PlayerArrival;
+            if(s.play==FivePlay.Screen&&s.controlled==0&&s.phase==2)s.playerSpotReached=false;
             FiveRules.Event(s,s.drill==null?Current(s).title:"队友正在落位。");
         }
 
@@ -204,7 +285,7 @@ namespace CourtX
             var frame=Current(s);
             var route=Route(frame);
             if(IsGuidedPlayer(s,s.controlled)&&InPlace(s,s.controlled))s.playerSpotReached=true;
-            if(route!=null&&s.routePoint<route.via.Length&&
+            if(route!=null&&!IsGuidedPlayer(s,route.player)&&s.routePoint<route.via.Length&&
                 (s.drill!=null&&route.player==s.controlled||InPlace(s,route.player)))
             {
                 var previous=Destination(s,frame,s.controlled);

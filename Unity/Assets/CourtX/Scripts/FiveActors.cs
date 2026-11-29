@@ -5,8 +5,10 @@ namespace CourtX
     {
         readonly FiveCourtGame game;
         readonly LineRenderer ring;
-        readonly Transform guide,arrow;
-        const float GroundRingRadius=.8f;
+        readonly Transform guide,screenMark;
+        public static readonly Color RunTint=new Color(.34f,.85f,.70f);
+        const float GroundRingRadius=.43f;
+        static Mesh ringMesh;
         FiveState round;
         Vector2 previousWaypoint;
         bool wasApproaching;
@@ -21,11 +23,12 @@ namespace CourtX
             ring.gameObject.SetActive(false);
             var material=Resources.Load<Material>("FiveRunMarker");
             var quad=Resources.GetBuiltinResource<Mesh>("Quad.fbx");
-            guide=MakeMarker("Suggested tactical area",material,quad,true);
+            guide=MakeMarker("Suggested tactical area",material,GroundMesh(quad),false);
             guide.localRotation=Quaternion.Euler(90,0,0);
             // The painted target sits comfortably inside the player's arrival tolerance.
             guide.localScale=Vector3.one*(2f*GroundRingRadius/.82f);
-            arrow=MakeMarker("Your running waypoint",material,quad,false);
+            screenMark=MakeMarker("Set screen",material,quad,true);
+            screenMark.localScale=Vector3.one*.74f;
         }
         LineRenderer MakeRing(string name,float radius,Color color)
         {
@@ -44,7 +47,33 @@ namespace CourtX
             line.positionCount=48;
             for(int i=0;i<48;i++){float a=i*2*Mathf.PI/48;line.SetPosition(i,new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius));}return line;
         }
-        Transform MakeMarker(string name,Material material,Mesh quad,bool onFloor)
+        static Mesh GroundMesh(Mesh quad)
+        {
+            if(ringMesh)return ringMesh;
+            // The ground shader paints the flat quad. A translucent 13-cm lip catches
+            // the eye at shallow viewing angles and fades out before obscuring a shoe.
+            const int segments=64;
+            var verts=new System.Collections.Generic.List<Vector3>(quad.vertices);
+            var indices=new System.Collections.Generic.List<int>(quad.triangles);
+            var band=new System.Collections.Generic.List<Vector2>();
+            for(int i=0;i<verts.Count;i++)band.Add(Vector2.zero);
+            int first=verts.Count;
+            for(int i=0;i<=segments;i++)
+            {
+                float a=i*2*Mathf.PI/segments;
+                var rim=new Vector3(Mathf.Sin(a),Mathf.Cos(a),0)*.41f;
+                verts.Add(rim);verts.Add(rim+Vector3.back*.13f);
+                band.Add(Vector2.right);band.Add(Vector2.one);
+                if(i==segments)break;
+                int k=first+2*i;
+                indices.Add(k);indices.Add(k+2);indices.Add(k+1);
+                indices.Add(k+1);indices.Add(k+2);indices.Add(k+3);
+            }
+            ringMesh=new Mesh{name="Run target with soft rim"};
+            ringMesh.SetVertices(verts);ringMesh.SetUVs(1,band);ringMesh.SetTriangles(indices,0);
+            return ringMesh;
+        }
+        Transform MakeMarker(string name,Material material,Mesh quad,bool screen)
         {
             var obj=new GameObject(name);
             obj.transform.SetParent(game.transform,false);
@@ -53,13 +82,10 @@ namespace CourtX
             renderer.sharedMaterial=material;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows=false;
-            if(onFloor)
-            {
-                var properties=new MaterialPropertyBlock();
-                properties.SetFloat("_GroundRing",1);
-                properties.SetColor("_Fill",new Color(.34f,.85f,.70f));
-                renderer.SetPropertyBlock(properties);
-            }
+            var properties=new MaterialPropertyBlock();
+            properties.SetFloat("_ScreenMark",screen?1f:0f);
+            properties.SetColor("_Fill",screen?FiveCourtView.Accent:RunTint);
+            renderer.SetPropertyBlock(properties);
             obj.SetActive(false);
             return obj.transform;
         }
@@ -80,26 +106,22 @@ namespace CourtX
             bool show=game.ShowRunTarget;
             wasApproaching=show;
             guide.gameObject.SetActive(show);
-            if(!show){arrow.gameObject.SetActive(false);return;}
-            var destination=FiveCoach.RunTarget(s);
-            previousWaypoint=destination;
-            float distance=Vector2.Distance(position,destination);
-            guide.position=FiveRules.World(destination,.035f);
-            var eye=game.player.eyes;
-            arrow.position=WaypointAnchor(eye,destination,distance,s.time);
-            float depth=Vector3.Dot(arrow.position-eye.transform.position,eye.transform.forward);
-            arrow.gameObject.SetActive(depth>eye.nearClipPlane);
-            if(depth<=eye.nearClipPlane)return;
-            // A camera-parallel face has the same proportions at every pitch and bearing.
-            arrow.rotation=eye.transform.rotation;
-            float viewHeight=2f*depth*Mathf.Tan(eye.fieldOfView*.5f*Mathf.Deg2Rad);
-            arrow.localScale=Vector3.one*Mathf.Min(viewHeight*.072f,.96f);
-        }
-        public static Vector3 WaypointAnchor(Camera eye,Vector2 destination,float distance,float time)
-        {
-            float lift=Mathf.Min(distance*.095f,.74f);
-            float bob=Mathf.Min(distance*.023f,.12f)*Mathf.Sin(time*4.5f);
-            return FiveRules.World(destination,eye.transform.position.y+lift+bob);
+            if(show)
+            {
+                previousWaypoint=FiveCoach.RunTarget(s);
+                guide.position=FiveRules.World(previousWaypoint,.035f);
+            }
+
+            int defender=FiveCoach.ActiveScreened(s);
+            bool set=game.Practicing&&defender>=0;
+            screenMark.gameObject.SetActive(set);
+            if(set)
+            {
+                var toward=(s.positions[5+defender]-s.screenPoint).normalized;
+                if(toward.sqrMagnitude<.01f)toward=Vector2.right;
+                screenMark.position=FiveRules.World(s.screenPoint+toward*.53f,.04f);
+                screenMark.rotation=Quaternion.LookRotation(Vector3.up,FiveRules.World(toward));
+            }
         }
         public const int RimTarget=10;
 #if COURTX_QUEST || UNITY_EDITOR

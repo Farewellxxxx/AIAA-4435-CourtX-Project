@@ -63,7 +63,7 @@ namespace CourtX
                 float footerWidth=Mathf.Min(view.width-2*Gap,(teaching?790:510)*Scale);
                 float footerHeight=teaching?Mathf.Max(57,72*Scale):Mathf.Max(22,30*Scale);
                 Footer=new Rect(view.center.x-footerWidth*.5f,view.yMax-Gap-footerHeight,footerWidth,footerHeight);
-                EdgeSize=new Vector2(Mathf.Max(91,128*Scale),Mathf.Max(23,30*Scale));
+                EdgeSize=Vector2.one*Mathf.Max(18,26*Scale);
             }
         }
         public readonly struct HistoryRow
@@ -527,24 +527,21 @@ namespace CourtX
             return s.holder>=0?"无球 · "+FiveRules.Number(s.holder)+" 持球":"无球 · 球权待定";
         }
         public static bool TryWaypointEdge(Camera eye,PracticeLayout hud,Vector3 marker,out Rect tag,out Vector2 direction)
-        {
-            tag=Rect.zero;direction=Vector2.zero;
-            if(!eye||hud.View.width<=0||hud.View.height<=0)return false;
-            var projected=eye.WorldToViewportPoint(marker);
-            var pixel=new Vector2(hud.View.x+projected.x*hud.View.width,hud.View.y+(1-projected.y)*hud.View.height);
-            bool inFront=projected.z>=eye.nearClipPlane;
-            if(inFront&&projected.z<=eye.farClipPlane&&hud.View.Contains(pixel)&&
-                !hud.MapPanel.Contains(pixel)&&!hud.Header.Contains(pixel)&&!hud.Footer.Contains(pixel))return false;
+            => TryWaypointEdge(eye,hud,marker,out tag,out direction,out _);
 
-            if(inFront)direction=pixel-hud.View.center;
-            else
-            {
-                // Perspective projection reverses left/right behind the camera. Keep
-                // camera-space left/right and use the lower edge for a turn back.
-                Vector3 local=eye.transform.InverseTransformPoint(marker);
-                direction=new Vector2(local.x,Mathf.Abs(local.z));
-            }
-            direction=direction.sqrMagnitude>.00001f?direction.normalized:Vector2.up;
+        static bool TryWaypointEdge(Camera eye,PracticeLayout hud,Vector3 marker,out Rect tag,out Vector2 direction,out float opacity)
+        {
+            tag=Rect.zero;direction=Vector2.zero;opacity=0f;
+            if(!eye||hud.View.width<=0||hud.View.height<=0)return false;
+            // Use horizontal bearing. Looking up or down must not summon a turn arrow.
+            Vector3 delta=Vector3.ProjectOnPlane(marker-eye.transform.position,Vector3.up);
+            Vector3 lateral=Vector3.ProjectOnPlane(eye.transform.right,Vector3.up).normalized;
+            float side=Vector3.Dot(delta,lateral),ahead=Vector3.Dot(delta,Vector3.Cross(lateral,Vector3.up));
+            float halfWidth=Mathf.Atan(Mathf.Tan(eye.fieldOfView*.5f*Mathf.Deg2Rad)*eye.aspect)*Mathf.Rad2Deg;
+            float angle=Mathf.Abs(Mathf.Atan2(side,ahead)*Mathf.Rad2Deg);
+            if(delta.sqrMagnitude<.0001f||angle<=halfWidth)return false;
+            opacity=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(halfWidth,halfWidth+9f,angle));
+            direction=new Vector2(side,Mathf.Max(0,-ahead)).normalized;
             var half=hud.EdgeSize*.5f;
             float left=hud.View.x+hud.Gap+half.x,right=hud.View.xMax-hud.Gap-half.x;
             float top=hud.View.y+hud.Gap+half.y,bottom=hud.Footer.yMin-hud.Gap-half.y;
@@ -552,18 +549,7 @@ namespace CourtX
             float tx=Mathf.Abs(direction.x)<.0001f?float.PositiveInfinity:((direction.x>0?right:left)-origin.x)/direction.x;
             float ty=Mathf.Abs(direction.y)<.0001f?float.PositiveInfinity:((direction.y>0?bottom:top)-origin.y)/direction.y;
             var point=origin+direction*Mathf.Min(tx,ty);
-            if(ty<=tx&&direction.y<0)
-            {
-                float clearLeft=hud.MapPanel.xMax+hud.Gap+half.x,clearRight=hud.Header.xMin-hud.Gap-half.x;
-                if(clearLeft<=clearRight)point.x=Mathf.Clamp(point.x,clearLeft,clearRight);
-                else
-                {
-                    // A small window may have no room between the two top panels.
-                    if(point.x<clearLeft)point.y=hud.MapPanel.yMax+hud.Gap+half.y;
-                    if(point.x>clearRight)point.y=Mathf.Max(point.y,hud.Header.yMax+hud.Gap+half.y);
-                }
-            }
-            else if(tx<ty)
+            if(tx<ty)
             {
                 var obstacle=direction.x<0?hud.MapPanel:hud.Header;
                 point.y=Mathf.Max(point.y,obstacle.yMax+hud.Gap+half.y);
@@ -654,23 +640,21 @@ namespace CourtX
             if(!eye||!g.ShowRunTarget)return;
             var s=g.Live;
             var target=FiveCoach.RunTarget(s);
-            float distance=Vector2.Distance(s.positions[s.controlled],target);
-            var anchor=FiveActors.WaypointAnchor(eye,target,distance,s.time);
-            if(!TryWaypointEdge(eye,hud,anchor,out var tag,out var direction))return;
-            FiveCourtView.Box(tag,HudPanel);
-            float size=Mathf.Max(4,6*hud.Scale),stroke=Mathf.Max(1.7f,2.5f*hud.Scale);
-            var pivot=new Vector2(tag.x+size*2.4f,tag.center.y);
-            var tip=pivot+direction*size;
-            var side=new Vector2(-direction.y,direction.x)*size*.86f;
-            FiveCourtView.Line(pivot-direction*size,tip,FiveCourtView.Accent,stroke);
-            FiveCourtView.Line(tip-direction*size+side,tip,FiveCourtView.Accent,stroke);
-            FiveCourtView.Line(tip-direction*size-side,tip,FiveCourtView.Accent,stroke);
-            var local=eye.transform.InverseTransformPoint(anchor);
-            string bearing="跑位";
-            if(local.z<0)
-                bearing=Mathf.Abs(local.x)<=Mathf.Abs(local.z)*.22f?"后方":local.x<0?"左后方":"右后方";
-            float x=pivot.x+size*1.9f;
-            GUI.Label(new Rect(x,tag.y,tag.xMax-x,tag.height),bearing+" "+distance.ToString("0.0")+"米",hudInfo);
+            var marker=FiveRules.World(target);
+            if(!TryWaypointEdge(eye,hud,marker,out var tag,out var direction,out var opacity))return;
+            var color=FiveActors.RunTint;
+            color.a=opacity;
+            float radius=tag.width*.32f;
+            var tip=tag.center+direction*radius;
+            var tail=tag.center-direction*(radius*.45f);
+            var side=new Vector2(-direction.y,direction.x)*(radius*.8f);
+            // An open chevron with the same soft mint edge as the floor ring.
+            var glow=color;glow.a*=.22f;
+            float width=Mathf.Max(1.5f,2.1f*hud.Scale);
+            FiveCourtView.Line(tail+side,tip,glow,width*2.7f);
+            FiveCourtView.Line(tail-side,tip,glow,width*2.7f);
+            FiveCourtView.Line(tail+side,tip,color,width);
+            FiveCourtView.Line(tail-side,tip,color,width);
         }
 
         static void Practice(FiveCourtGame g,Camera eye,PracticeLayout hud)

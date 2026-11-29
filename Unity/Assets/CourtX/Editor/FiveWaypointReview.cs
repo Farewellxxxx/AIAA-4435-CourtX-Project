@@ -42,6 +42,30 @@ public static class FiveWaypointReview
         finally{EditorSceneManager.CloseScene(scene,true);}
     }
 
+    public static void CaptureScreen()
+    {
+        var scene=EditorSceneManager.OpenScene(FivePlayerAuthoring.Scene,OpenSceneMode.Additive);
+        try
+        {
+            var game=scene.GetRootGameObjects().SelectMany(root=>root.GetComponentsInChildren<FiveCourtGame>(true)).Single();
+            game.player.SendMessage("Awake");
+            game.Play=FivePlay.Screen;game.Role=0;game.StartPractice();
+            var s=game.Live;
+            s.phase=2;
+            var set=FiveZoneBook.Frame(s.play,s.branch,1);
+            for(int i=0;i<5;i++){s.positions[i]=set.offense[i];s.positions[5+i]=set.defense[i];}
+            FiveRules.Refresh(s);
+            game.player.GetComponent<CharacterController>().enabled=false;
+            var eye=game.player.eyes;
+            game.player.transform.position=FiveRules.World(s.positions[0]);
+            eye.transform.LookAt(FiveRules.World(s.positions[4],.70f));
+            new FiveActors(game).Apply();
+            Directory.CreateDirectory(ReactiveReview.Folder);
+            Capture(eye,Path.Combine(ReactiveReview.Folder,"set-screen.png"));
+        }
+        finally{EditorSceneManager.CloseScene(scene,true);}
+    }
+
     static void Capture(Camera eye,string path)
     {
         var previous=RenderTexture.active;
@@ -98,54 +122,23 @@ public static class FiveWaypointReview
             actors.Apply();
             var arrow=game.transform.Find("Your running waypoint");
             var ring=game.transform.Find("Suggested tactical area");
-            Check(arrow&&arrow.gameObject.activeInHierarchy,"A first-person waypoint has a floating arrow.");
-            var mat=arrow.GetComponent<MeshRenderer>().sharedMaterial;
-            Check(mat&&mat.shader.isSupported&&mat.shader.name=="CourtX/Running marker",
-                "The marker shader is included and supported.");
+            Check(!arrow,"A run target has no floating arrow.");
+            var mat=ring.GetComponent<MeshRenderer>().sharedMaterial;
+            Check(mat&&mat.shader.isSupported,"Floor marker shader is supported.");
             Check(ring.gameObject.activeInHierarchy&&Mathf.Abs(ring.position.y-.035f)<.001f
-                && Mathf.Abs(Vector3.Dot(ring.forward,Vector3.up))>.999f,"The ground marker stays flat on the court.");
-            Check(Mathf.Abs(ring.localScale.x*.82f*.5f-.8f)<.001f,"The teaching circle uses its original .8-metre radius.");
-            float y=arrow.position.y;
-            s.time+=.34f;
-            actors.Apply();
-            Check(arrow.position.y>y+.015f,"The floating arrow bobs visibly even at the edge of the arrival region.");
-            var initialLook=eye.transform.rotation;
+                && Mathf.Abs(Vector3.Dot(ring.forward,Vector3.up))>.999f,"The ground marker stays on the court.");
+            float radius=ring.localScale.x*.82f*.5f;
+            Check(radius>.30f&&radius<.55f,"The mint ring fits inside a small footprint.");
             CheckHud(eye);
-            foreach(float distance in new[]{1.01f,1.05f,1.5f,2f,6f})
-            {
-                Stand(distance);
-                foreach(var angle in new[]{Vector3.zero,new Vector3(18,15,0),new Vector3(-12,-22,0)})
-                {
-                    eye.transform.rotation=initialLook*Quaternion.Euler(angle);
-                    actors.Apply();
-                    var extent=arrow.GetComponent<MeshFilter>().sharedMesh.bounds.extents;
-                    var low=eye.WorldToViewportPoint(arrow.TransformPoint(-extent));
-                    var high=eye.WorldToViewportPoint(arrow.TransformPoint(extent));
-                    float h=high.y-low.y;
-                    float w=(high.x-low.x)*eye.aspect;
-                    Check(low.z>eye.nearClipPlane && high.z>eye.nearClipPlane && w>0 && Mathf.Abs(w/h-1)<.005f,
-                        "The marker face keeps its on-screen proportions while approaching and turning.");
-                    Check(h>=.065f && h<=.076f,"The arrow stays legible without growing over the pass target.");
-                }
-            }
-            eye.transform.rotation=initialLook*Quaternion.Euler(0,180,0);
-            actors.Apply();
-            Check(!arrow.gameObject.activeInHierarchy&&ring.gameObject.activeInHierarchy,
-                "Looking back at the previous position does not mirror the arrow into view.");
-            eye.transform.rotation=initialLook;
-            Stand(1.05f);
-            actors.Apply();
-            Check(!arrow.GetComponent<Collider>(),"The floating arrow cannot obstruct movement.");
-
             Stand(.96f);
             game.StepPractice(1f/60);
             actors.Apply();
-            Check(actors.ArrivalOpacity>.95f && !arrow.gameObject.activeInHierarchy,
+            Check(actors.ArrivalOpacity>.95f && !ring.gameObject.activeInHierarchy,
                 "Entering the outer tolerance acknowledges arrival and clears the ordinary marker.");
             Stand(1.4f);
             s.time+=.75f;
             actors.Apply();
-            Check(actors.ArrivalOpacity>0 && actors.ArrivalOpacity<1 && !arrow.gameObject.activeInHierarchy,
+            Check(actors.ArrivalOpacity>0 && actors.ArrivalOpacity<1 && !ring.gameObject.activeInHierarchy,
                 "Turning away after an ordinary arrival keeps the beat complete as the confirmation fades.");
             s.time+=1;
             actors.Apply();
@@ -155,15 +148,65 @@ public static class FiveWaypointReview
             s=game.Live;
             s.positions[s.controlled]=new Vector2(-5,10);
             actors.Apply();
-            Check(actors.ArrivalOpacity==0 && !arrow.gameObject.activeInHierarchy && !ring.gameObject.activeInHierarchy,
+            Check(actors.ArrivalOpacity==0 && !ring.gameObject.activeInHierarchy,
                 "The opening of the assessment shows no destination even if the human is away.");
             s.drill.stage=FiveDrillStage.Decision;
             actors.Apply();
-            Check(!arrow.gameObject.activeInHierarchy && !ring.gameObject.activeInHierarchy,
+            Check(!ring.gameObject.activeInHierarchy,
                 "The assessment decision hides both directional markers.");
+            game.Play=FivePlay.Screen;game.Role=0;game.StartPractice();
+            s=game.Live;s.phase=2;
+            var set=FiveZoneBook.Frame(s.play,s.branch,1);
+            for(int i=0;i<5;i++){s.positions[i]=set.offense[i];s.positions[5+i]=set.defense[i];}
+            FiveRules.Refresh(s);actors.Apply();
+            var tee=game.transform.Find("Set screen");
+            Check(tee&&tee.gameObject.activeInHierarchy,"The planted screen shows its T.");
+            Check(Vector3.Dot(tee.up,FiveRules.World(s.positions[6]-s.positions[4]).normalized)>.98f,
+                "The crossbar faces the defender.");
+            s.positions[0]=s.positions[4]+new Vector2(1.0f,-.8f);
+            game.StepPractice(1f/60);actors.Apply();
+            Check(!tee.gameObject.activeInHierarchy,"The T clears when the ball handler passes the screen.");
+            CheckRunTargets();
             Debug.Log("FiveWaypointReview passed.");
         }
         finally{EditorSceneManager.CloseScene(scene,true);}
+    }
+
+    static void CheckRunTargets()
+    {
+        for(int branch=0;branch<3;branch++)
+        {
+            var high=FiveCoach.Create(FivePlay.HighPost,4,branch);
+            high.phase=1;
+            var catchSpot=FiveZoneBook.Frame(high.play,branch,2).offense[4];
+            Check(FiveCoach.RunTarget(high)==catchSpot,"High post points directly to the catch.");
+            var cut=FiveCoach.Create(FivePlay.Horns,0,branch);
+            cut.phase=1;cut.holder=1;
+            var rim=FiveZoneBook.Frame(cut.play,branch,2).offense[0];
+            var corner=FiveZoneBook.Frame(cut.play,branch,3).offense[0];
+            Check(FiveCoach.RunTarget(cut)==rim,"First cut is straight to the basket.");
+            cut.positions[0]=rim;
+            FiveRules.Step(cut,1f/60,0);
+            Check(FiveCoach.NeedsRunTarget(cut)&&FiveCoach.RunTarget(cut)==corner,"Immediately show the corner on reaching the basket.");
+            cut.positions[0]=corner;
+            for(int k=0;k<240;k++)
+            {
+                FiveRules.Step(cut,1f/60,0);
+                Check(!FiveCoach.NeedsRunTarget(cut),"Later frames cannot recall a cutter who reached the corner.");
+            }
+            var screen=FiveCoach.Create(FivePlay.Screen,0,branch);
+            screen.phase=2;
+            var set=FiveZoneBook.Frame(screen.play,branch,1);
+            for(int i=0;i<5;i++){screen.positions[i]=set.offense[i];screen.positions[5+i]=set.defense[i];}
+            Vector2 pick=screen.positions[4];
+            screen.positions[0]=pick+new Vector2(.95f,.62f);
+            for(int k=0;k<300;k++)FiveRules.Step(screen,1f/60,0);
+            Check(screen.screenActive&&Vector2.Distance(screen.positions[4],pick)<.1f,"Pausing before the shoulder keeps the screen planted.");
+            Check(Vector2.Distance(screen.positions[6],pick)>.59f&&screen.positions[6].x<pick.x,"X2 stays on the screened side until the guard clears.");
+            screen.positions[0]=pick+new Vector2(1.1f,-.65f);
+            for(int k=0;k<60;k++)FiveRules.Step(screen,1f/60,0);
+            Check(!screen.screenActive&&Vector2.Distance(screen.positions[4],pick)>.7f,"After the guard passes the shoulder, O5 rolls.");
+        }
     }
 
     static void CheckHud(Camera eye)
@@ -180,6 +223,12 @@ public static class FiveWaypointReview
                 "The half-court retains its aspect ratio.");
             Check(!FiveCourtUI.TryWaypointEdge(eye,hud,eye.transform.TransformPoint(Vector3.forward*3),out _,out _),
                 "An unobstructed waypoint in front needs no edge indicator.");
+            var rotation=eye.transform.rotation;
+            Vector3 ahead=Vector3.ProjectOnPlane(eye.transform.forward,Vector3.up).normalized;
+            eye.transform.LookAt(eye.transform.position+ahead+Vector3.up*2);
+            Check(!FiveCourtUI.TryWaypointEdge(eye,hud,eye.transform.position+ahead*2+Vector3.down*2,out _,out _),
+                "Pitching the camera up does not turn a forward waypoint into a rear arrow.");
+            eye.transform.rotation=rotation;
             foreach(float side in new[]{-2f,0,2f})
             {
                 var marker=eye.transform.TransformPoint(new Vector3(side,0,-3));

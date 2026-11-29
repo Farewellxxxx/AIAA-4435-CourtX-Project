@@ -353,6 +353,7 @@ namespace CourtX
                 else if(d.recoveringPrefix)s.targets[d.recoveryActor]=s.looseBall;
                 else if(d.entrySet&&s.flight==null)SupportMovement(s);
             }
+            if(d.stage==FiveDrillStage.Prefix)FiveCoach.HoldPick(s);
             s.phaseName=d.stage==FiveDrillStage.Prefix?"战术展开":d.stage==FiveDrillStage.Decision?"持球决策":
                 d.stage==FiveDrillStage.Resolve?"回合进行中":"回合结束";
             s.attackIntent="";s.defenseIntent="";

@@ -1,6 +1,7 @@
 @echo off
 setlocal
 set "playerDir=%~dp0Player\win-x64"
+if exist "%~dp0Unity\Builds\Windows\CourtX.exe" set "playerDir=%~dp0Unity\Builds\Windows"
 if not exist "%playerDir%\CourtX.exe" (
     echo CourtX.exe is missing. Pull the full main branch, including Player\win-x64.
     pause

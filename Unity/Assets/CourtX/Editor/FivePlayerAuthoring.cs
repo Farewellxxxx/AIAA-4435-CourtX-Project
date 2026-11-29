@@ -62,17 +62,21 @@ public static class FivePlayerAuthoring
         UnityEngine.Object.DestroyImmediate(eye.GetComponent<Collider>());eye.GetComponent<Renderer>().sharedMaterial=mat;
     }
     [MenuItem("CourtX/Build Windows Player")]
-    public static void BuildPortable()
+    public static void BuildPortable()=>BuildDesktop(BuildTarget.StandaloneWindows64,"Windows","CourtX.exe");
+
+    [MenuItem("CourtX/Build macOS Player")]
+    public static void BuildMacPortable()=>BuildDesktop(BuildTarget.StandaloneOSX,"macOS","CourtX.app");
+
+    static void BuildDesktop(BuildTarget target,string folder,string filename)
     {
-        string projectDirectory = Directory.GetParent(Application.dataPath).FullName;
-        string buildDirectory = Path.Combine(projectDirectory, "Builds", "Windows");
-        string output = Path.Combine(buildDirectory, "CourtX.exe");
-        Directory.CreateDirectory(buildDirectory);
-        var report = BuildPipeline.BuildPlayer(new[] { Scene }, output,
-            BuildTarget.StandaloneWindows64, BuildOptions.None);
-        if (report.summary.result != BuildResult.Succeeded)
-            throw new UnityEditor.Build.BuildFailedException("CourtX build failed: " + report.summary.result);
-        Debug.Log("CourtX Windows player built at " + output);
+        string projectDirectory=Directory.GetParent(Application.dataPath).FullName;
+        string directory=Path.Combine(projectDirectory,"Builds",folder);
+        Directory.CreateDirectory(directory);
+        string output=Path.Combine(directory,filename);
+        var report=BuildPipeline.BuildPlayer(new[]{Scene},output,target,BuildOptions.None);
+        if(report.summary.result!=BuildResult.Succeeded)
+            throw new UnityEditor.Build.BuildFailedException("CourtX build failed: "+report.summary.result);
+        Debug.Log("CourtX player built at "+output);
     }
 
     public static void Build()=>BuildTo(Delivery+"/CourtX.exe",false);

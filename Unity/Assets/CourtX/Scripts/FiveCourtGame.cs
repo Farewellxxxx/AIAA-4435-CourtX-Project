@@ -47,6 +47,7 @@ namespace CourtX
 #endif
         public FiveActors Visuals{get;private set;}
         int assistedBeat=-1;
+        Vector2 assistedSpot;
         float basketDisplayLeft;
         public string RecordingFolder
         {
@@ -187,11 +188,21 @@ namespace CourtX
             if(!Practicing||Live==null)return;
             if(player)
             {
-                if(assistPressed&&ShowRunTarget)assistedBeat=Live.phase;
                 if(!ShowRunTarget||motion!=Vector2.zero)assistedBeat=-1;
-                if(assistedBeat==Live.phase)
+                else
                 {
-                    var direction=FiveRules.World(FiveCoach.RunTarget(Live)-Live.positions[Live.controlled]).normalized;
+                    var goal=FiveCoach.RunTarget(Live);
+                    bool continuousCut=!IsDrill&&Live.play==FivePlay.Horns&&Live.controlled==0&&Live.shooterLandmarks==1;
+                    if(assistPressed){assistedBeat=Live.phase;assistedSpot=goal;}
+                    else if(assistedBeat>=0&&assistedSpot!=goal)
+                    {
+                        if(continuousCut)assistedSpot=goal;
+                        else assistedBeat=-1;
+                    }
+                }
+                if(assistedBeat>=0)
+                {
+                    var direction=FiveRules.World(FiveCoach.AssistedTarget(Live)-Live.positions[Live.controlled]).normalized;
                     var local=player.transform.InverseTransformDirection(direction);
                     motion=new Vector2(local.x,local.z);
                 }

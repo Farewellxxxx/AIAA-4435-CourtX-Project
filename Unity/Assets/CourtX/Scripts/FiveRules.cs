@@ -170,7 +170,7 @@ namespace CourtX
         {
             if(s.drill!=null)return;
             s.phase=0;s.routePoint=0;s.settledAge=0;s.pendingGuidedCatch=false;s.phaseAge=0;s.success=false;s.madeBasket=false;s.usedScreen=false;s.turnover=false;s.request=-1;s.passCooldown=.5f;
-            s.playerSpotReached=false;
+            s.playerSpotReached=false;s.shooterLandmarks=0;s.pickReleased=false;
             s.teachingCatchCueUntil=0;
             if(s.guided){s.holder=0;s.flight=null;}
             else if(s.holder<0||s.holder>=5){s.holder=s.controlled;s.flight=null;}
@@ -226,13 +226,14 @@ namespace CourtX
             if(FiveDrill.IsFinished(s))return;
             float dt=Mathf.Min(seconds,.05f);s.time+=dt;s.phaseAge+=dt;s.passCooldown-=dt;
             if(s.turnover||s.madeBasket){Refresh(s);return;}
+            if(s.guided&&s.playbookVersion>=2)FiveCoach.TrackLandmarks(s);
             if(s.drill!=null){FiveDrill.Tick(s,dt);Refresh(s);}
             else if(s.guided&&s.playbookVersion>=2){FiveCoach.Tick(s,human,dt);Refresh(s);}
             else{AdvancePhase(s);Refresh(s);Decide(s,human);}
             for(int i=0;i<10;i++)
             {
                 var p=s.positions[i];var delta=s.targets[i]-p;
-                if(i==human||s.pinned[i]){s.velocities[i]=Vector2.zero;continue;}
+                if(i==human||s.pinned[i]||FiveCoach.Planted(s,i)){s.velocities[i]=Vector2.zero;continue;}
                 Vector2 desired=Vector2.ClampMagnitude(delta*3, i<5?2.65f:2.45f);
                 for(int j=0;j<10;j++)if(j!=i){var away=p-s.positions[j];float d=away.magnitude;if(d<.8f&&d>.01f)desired+=away/d*(.8f-d)*3;}
                 if(s.drill!=null)desired=FiveDrill.AvoidPlayer(s,i,desired);

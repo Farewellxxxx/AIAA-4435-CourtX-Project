@@ -33,7 +33,8 @@ namespace CourtX
         // Older recordings omit these fields and retain their original phase numbering.
         public int playbookVersion,branch,routePoint;
         public float settledAge;
-        public bool pendingGuidedCatch,playerSpotReached;
+        public bool pendingGuidedCatch,playerSpotReached,pickReleased;
+        public int shooterLandmarks;
         [NonSerialized] public string teachingCatchCue;
         [NonSerialized] public float teachingCatchCueUntil;
         public int controlled,holder,phase,eventSerial,request=-1,lastPassFrom=-1,lastPassTo=-1;
