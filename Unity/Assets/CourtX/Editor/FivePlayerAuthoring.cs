@@ -70,7 +70,7 @@ public static class FivePlayerAuthoring
     static void BuildDesktop(BuildTarget target,string folder,string filename)
     {
         string projectDirectory=Directory.GetParent(Application.dataPath).FullName;
-        string directory=Path.Combine(projectDirectory,"Builds",folder);
+        string directory=Path.Combine(projectDirectory,"Builds",PlayerSettings.bundleVersion,folder);
         Directory.CreateDirectory(directory);
         string output=Path.Combine(directory,filename);
         var report=BuildPipeline.BuildPlayer(new[]{Scene},output,target,BuildOptions.None);

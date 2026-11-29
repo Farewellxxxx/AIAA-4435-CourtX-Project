@@ -39,7 +39,7 @@ Shader "CourtX/Running marker"
 
             fixed4 frag(Varyings i) : SV_Target
             {
-                if(i.band.x > .5) return fixed4(_Fill.rgb,.21*(1-smoothstep(0,1,i.band.y)));
+                if(_ScreenMark < .5 && i.band.x > .5) return fixed4(_Fill.rgb,.21*(1-smoothstep(0,1,i.band.y)));
                 float2 p = i.local;
                 float d = abs(length(p) - .82) - .026;
                 if (_ScreenMark > .5)

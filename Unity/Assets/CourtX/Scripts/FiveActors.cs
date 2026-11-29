@@ -119,7 +119,10 @@ namespace CourtX
             {
                 var toward=(s.positions[5+defender]-s.screenPoint).normalized;
                 if(toward.sqrMagnitude<.01f)toward=Vector2.right;
-                screenMark.position=FiveRules.World(s.screenPoint+toward*.53f,.04f);
+                // Offset along the face of the screen so neither player's shoes cover the crossbar.
+                var along=new Vector2(-toward.y,toward.x);
+                if(Vector2.Dot(along,s.positions[s.controlled]-s.screenPoint)<0)along=-along;
+                screenMark.position=FiveRules.World(s.screenPoint+toward*.43f+along*.53f,.04f);
                 screenMark.rotation=Quaternion.LookRotation(Vector3.up,FiveRules.World(toward));
             }
         }
