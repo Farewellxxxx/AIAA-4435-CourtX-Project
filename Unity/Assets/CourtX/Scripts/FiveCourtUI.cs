@@ -63,7 +63,7 @@ namespace CourtX
                 float footerWidth=Mathf.Min(view.width-2*Gap,(teaching?790:510)*Scale);
                 float footerHeight=teaching?Mathf.Max(57,72*Scale):Mathf.Max(22,30*Scale);
                 Footer=new Rect(view.center.x-footerWidth*.5f,view.yMax-Gap-footerHeight,footerWidth,footerHeight);
-                EdgeSize=Vector2.one*Mathf.Max(18,26*Scale);
+                EdgeSize=Vector2.one*Mathf.Max(32,46*Scale);
             }
         }
         public readonly struct HistoryRow
@@ -540,7 +540,7 @@ namespace CourtX
             float halfWidth=Mathf.Atan(Mathf.Tan(eye.fieldOfView*.5f*Mathf.Deg2Rad)*eye.aspect)*Mathf.Rad2Deg;
             float angle=Mathf.Abs(Mathf.Atan2(side,ahead)*Mathf.Rad2Deg);
             if(delta.sqrMagnitude<.0001f||angle<=halfWidth)return false;
-            opacity=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(halfWidth,halfWidth+9f,angle));
+            opacity=Mathf.SmoothStep(.85f,1f,Mathf.InverseLerp(halfWidth,halfWidth+6f,angle));
             direction=new Vector2(side,Mathf.Max(0,-ahead)).normalized;
             var half=hud.EdgeSize*.5f;
             float left=hud.View.x+hud.Gap+half.x,right=hud.View.xMax-hud.Gap-half.x;
@@ -642,17 +642,18 @@ namespace CourtX
             var target=FiveCoach.RunTarget(s);
             var marker=FiveRules.World(target);
             if(!TryWaypointEdge(eye,hud,marker,out var tag,out var direction,out var opacity))return;
-            var color=FiveActors.RunTint;
+            var color=Color.Lerp(FiveActors.RunTint,Color.white,.30f);
             color.a=opacity;
             float radius=tag.width*.32f;
             var tip=tag.center+direction*radius;
             var tail=tag.center-direction*(radius*.45f);
             var side=new Vector2(-direction.y,direction.x)*(radius*.8f);
-            // An open chevron with the same soft mint edge as the floor ring.
-            var glow=color;glow.a*=.22f;
-            float width=Mathf.Max(1.5f,2.1f*hud.Scale);
-            FiveCourtView.Line(tail+side,tip,glow,width*2.7f);
-            FiveCourtView.Line(tail-side,tip,glow,width*2.7f);
+            // The dark outer stroke keeps the mint visible over both wood and court lines.
+            var outline=new Color(.045f,.12f,.10f,opacity);
+            float width=Mathf.Max(3.5f,5.1f*hud.Scale);
+            float border=width+Mathf.Max(3.5f,4.6f*hud.Scale);
+            FiveCourtView.Line(tail+side,tip,outline,border);
+            FiveCourtView.Line(tail-side,tip,outline,border);
             FiveCourtView.Line(tail+side,tip,color,width);
             FiveCourtView.Line(tail-side,tip,color,width);
         }

@@ -7,7 +7,6 @@ namespace CourtX
         readonly LineRenderer ring;
         readonly Transform guide,screenMark;
         public static readonly Color RunTint=new Color(.34f,.85f,.70f);
-        const float GroundRingRadius=.43f;
         static Mesh ringMesh;
         FiveState round;
         Vector2 previousWaypoint;
@@ -25,8 +24,9 @@ namespace CourtX
             var quad=Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             guide=MakeMarker("Suggested tactical area",material,GroundMesh(quad),false);
             guide.localRotation=Quaternion.Euler(90,0,0);
-            // The painted target sits comfortably inside the player's arrival tolerance.
-            guide.localScale=Vector3.one*(2f*GroundRingRadius/.82f);
+            // The shader's outer edge at local radius .41 is the gameplay boundary.
+            float diameter=2f*FiveCoach.PlayerArrival/.82f;
+            guide.localScale=new Vector3(diameter,diameter,1f);
             screenMark=MakeMarker("Set screen",material,quad,true);
             screenMark.localScale=Vector3.one*.74f;
         }
@@ -84,7 +84,7 @@ namespace CourtX
             renderer.receiveShadows=false;
             var properties=new MaterialPropertyBlock();
             properties.SetFloat("_ScreenMark",screen?1f:0f);
-            properties.SetColor("_Fill",screen?FiveCourtView.Accent:RunTint);
+            properties.SetColor("_Fill",screen?Color.white:RunTint);
             renderer.SetPropertyBlock(properties);
             obj.SetActive(false);
             return obj.transform;
@@ -113,7 +113,7 @@ namespace CourtX
             }
 
             int defender=FiveCoach.ActiveScreened(s);
-            bool set=game.Practicing&&defender>=0;
+            bool set=game.Practicing&&FiveCourtView.ShowBallScreenMark(s)&&defender>=0;
             screenMark.gameObject.SetActive(set);
             if(set)
             {

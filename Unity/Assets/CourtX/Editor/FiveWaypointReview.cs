@@ -7,6 +7,17 @@ using UnityEngine;
 
 public static class FiveWaypointReview
 {
+    // A separate player can capture the screen-space HUD after IMGUI has drawn.
+    public static void BuildCapturePlayer()
+    {
+        string output=Path.Combine(ReactiveReview.Folder,"HudProbe","CourtX.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(output));
+        var report=UnityEditor.BuildPipeline.BuildPlayer(new UnityEditor.BuildPlayerOptions{
+            scenes=new[]{FivePlayerAuthoring.Scene},target=UnityEditor.BuildTarget.StandaloneWindows64,
+            locationPathName=output,extraScriptingDefines=new[]{"COURTX_FIVE_REVIEW"}});
+        Check(report.summary.result==UnityEditor.Build.Reporting.BuildResult.Succeeded,"Windows HUD capture player builds.");
+    }
+
     // Capture the same approach in the actual practice scene for visual comparisons.
     public static void CaptureApproach()
     {
@@ -128,9 +139,15 @@ public static class FiveWaypointReview
             Check(ring.gameObject.activeInHierarchy&&Mathf.Abs(ring.position.y-.035f)<.001f
                 && Mathf.Abs(Vector3.Dot(ring.forward,Vector3.up))>.999f,"The ground marker stays on the court.");
             float radius=ring.localScale.x*.82f*.5f;
-            Check(radius>.30f&&radius<.55f,"The mint ring fits inside a small footprint.");
+            Check(Mathf.Approximately(radius,FiveCoach.PlayerArrival)&&Mathf.Approximately(radius,1f),
+                "The outer mint edge matches the one-metre arrival boundary.");
             CheckHud(eye);
-            Stand(.96f);
+            Stand(1.01f);
+            game.StepPractice(1f/60);actors.Apply();
+            Check(ring.gameObject.activeInHierarchy,"One centimetre outside the ring is still en route.");
+            // Use a cardinal offset so the point exactly on the boundary is representable.
+            s.positions[self]=destination+Vector2.right;
+            game.player.transform.position=FiveRules.World(s.positions[self]);
             game.StepPractice(1f/60);
             actors.Apply();
             Check(actors.ArrivalOpacity>.95f && !ring.gameObject.activeInHierarchy,
@@ -166,6 +183,13 @@ public static class FiveWaypointReview
             s.positions[0]=s.positions[4]+new Vector2(1.0f,-.8f);
             game.StepPractice(1f/60);actors.Apply();
             Check(!tee.gameObject.activeInHierarchy,"The T clears when the ball handler passes the screen.");
+            game.Play=FivePlay.Horns;game.StartPractice();
+            s=game.Live;s.phase=2;
+            var under=FiveZoneBook.Frame(s.play,s.branch,s.phase);
+            s.holder=under.holder;
+            for(int i=0;i<5;i++){s.positions[i]=under.offense[i];s.positions[5+i]=under.defense[i];}
+            FiveRules.Refresh(s);actors.Apply();
+            Check(s.screenActive&&!tee.gameObject.activeInHierarchy,"The off-ball screen is played without a T.");
             CheckRunTargets();
             Debug.Log("FiveWaypointReview passed.");
         }

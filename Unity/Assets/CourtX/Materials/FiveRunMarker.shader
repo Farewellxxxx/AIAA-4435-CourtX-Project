@@ -41,17 +41,23 @@ Shader "CourtX/Running marker"
             {
                 if(_ScreenMark < .5 && i.band.x > .5) return fixed4(_Fill.rgb,.21*(1-smoothstep(0,1,i.band.y)));
                 float2 p = i.local;
-                float d = abs(length(p) - .82) - .026;
                 if (_ScreenMark > .5)
                 {
-                    float2 shaft = abs(p - float2(0,-.15)) - float2(.055,.49);
-                    float2 bar = abs(p - float2(0,.34)) - float2(.67,.055);
-                    d = min(max(shaft.x,shaft.y), max(bar.x,bar.y));
+                    float2 shaft = abs(p - float2(0,-.15)) - float2(.078,.49);
+                    float2 bar = abs(p - float2(0,.34)) - float2(.67,.078);
+                    float d = min(max(shaft.x,shaft.y), max(bar.x,bar.y));
+                    float feather = max(fwidth(d),.002);
+                    float fill = saturate(.5 - d/feather);
+                    float outline = saturate(.5 - (d-.065)/feather);
+                    return fixed4(lerp(fixed3(.055,.09,.085),_Fill.rgb,fill),outline);
                 }
-                float aa = max(fwidth(d),.002);
-                float edge = saturate(.5 - d/aa);
-                float glow = .32 * (1 - smoothstep(0,.14,max(0,d)));
-                return fixed4(lerp(_Fill.rgb,1,.20*edge), max(.94*edge,glow));
+                // All paint and falloff extend inward from the one-metre arrival boundary.
+                float inside = .82 - length(p);
+                float aa = max(fwidth(inside),.002);
+                float coverage = saturate(.5 + inside/aa);
+                float edge = saturate(.5 + (.036 - inside)/aa);
+                float glow = .32 * (1 - smoothstep(.036,.13,inside));
+                return fixed4(lerp(_Fill.rgb,1,.20*edge), coverage*max(.94*edge,glow));
 
             }
             ENDCG

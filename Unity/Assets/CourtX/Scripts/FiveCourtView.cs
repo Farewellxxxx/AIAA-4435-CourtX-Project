@@ -96,6 +96,9 @@ namespace CourtX
             }
             return trailInk.Texture;
         }
+        internal static bool ShowBallScreenMark(FiveState state) =>
+            state.play==FivePlay.Screen&&state.screenActive&&!state.pickReleased&&state.screener==4&&state.holder==0;
+
         public static void Draw(Rect r,FiveRecording record,FiveState state,GUIStyle label,int hover=-1,Vector2 overviewHeading=default,bool showTacticalOverlays=true)
             =>Draw(r,record,state,label,hover,null,overviewHeading,showTacticalOverlays);
         static void Draw(Rect r,FiveRecording record,FiveState state,GUIStyle label,int hover,FiveBoard board,Vector2 overviewHeading,bool showTacticalOverlays)
@@ -122,7 +125,7 @@ namespace CourtX
                 int middle=state.playbookVersion==2?9:8;
                 DefensiveLink(7,middle);DefensiveLink(middle,middle==9?8:9);
             }
-            if(showTacticalOverlays&&state.screenActive)
+            if(showTacticalOverlays&&ShowBallScreenMark(state))
             {
                 var center=ScreenPoint(r,state.screenPoint);
                 Vector2 direction=Vector2.down;
@@ -137,8 +140,12 @@ namespace CourtX
                 }
                 var stop=center+direction*rad*1.65f;
                 var cross=new Vector2(-direction.y,direction.x)*rad*.82f;
-                Line(center,stop,Accent,Mathf.Max(2,rad*.16f));
-                Line(stop-cross,stop+cross,Accent,Mathf.Max(2,rad*.18f));
+                float width=Mathf.Max(2,rad*.18f);
+                var outline=new Color(.055f,.09f,.085f);
+                Line(center,stop,outline,width+2.5f);
+                Line(stop-cross,stop+cross,outline,width+2.5f);
+                Line(center,stop,Color.white,width);
+                Line(stop-cross,stop+cross,Color.white,width);
             }
             if(showTacticalOverlays&&state.flight!=null)
             {

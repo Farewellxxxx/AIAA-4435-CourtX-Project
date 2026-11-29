@@ -10,7 +10,10 @@ using UnityEngine;
 public sealed class FivePlayerPlaytest:MonoBehaviour
 {
     FiveCourtGame game;int failures;readonly List<string> checks=new List<string>();
-    const string Folder="E:/study documents/2026 Fall/AIAA 4435 Inter/CourtX/Preview/Playtests/FivePlayer-20261117-Timing";
+    static readonly string CaptureFolder=System.Environment.GetEnvironmentVariable("COURTX_WAYPOINT_CAPTURE_DIR");
+    static string Folder=>CaptureFolder??"E:/study documents/2026 Fall/AIAA 4435 Inter/CourtX/Preview/Playtests/FivePlayer-20261117-Timing";
+    RenderTexture hudFrame;
+    string pendingHudShot;
     static readonly List<string> runtimeErrors=new List<string>();
     static bool Headless=>SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -27,11 +30,54 @@ public sealed class FivePlayerPlaytest:MonoBehaviour
         var texture=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);texture.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);texture.Apply();
         File.WriteAllBytes(Path.Combine(Folder,name+".png"),texture.EncodeToPNG());Destroy(texture);
     }
+
+    void OnGUI()
+    {
+        if(pendingHudShot==null||Event.current.type!=EventType.Repaint)return;
+        // Hidden Windows test players have no readable swap chain. Composite the game's
+        // normal IMGUI pass over its rendered camera frame in an explicit render target.
+        var previous=RenderTexture.active;
+        RenderTexture.active=hudFrame;
+        GL.PushMatrix();
+        GL.LoadPixelMatrix(0,Screen.width,Screen.height,0);
+        FiveCourtUI.Draw(game);
+        GL.PopMatrix();
+        var pixels=new Texture2D(hudFrame.width,hudFrame.height,TextureFormat.RGB24,false);
+        pixels.ReadPixels(new Rect(0,0,pixels.width,pixels.height),0,0);
+        pixels.Apply();
+        RenderTexture.active=previous;
+        File.WriteAllBytes(Path.Combine(Folder,pendingHudShot+".png"),pixels.EncodeToPNG());
+        Destroy(pixels);
+        pendingHudShot=null;
+    }
     IEnumerator Start()
     {
         Directory.CreateDirectory(Folder);Application.runInBackground=true;QualitySettings.vSyncCount=0;
         yield return null;game=FindObjectOfType<FiveCourtGame>();game.AcceptsInput=false;game.SaveFolder=Path.Combine(Folder,"QA-SyntheticSessions");
         while(!Headless&&!UnityEngine.Rendering.SplashScreen.isFinished)yield return null;
+        if(!string.IsNullOrEmpty(CaptureFolder))
+        {
+            game.Play=FivePlay.HighPost;game.Role=4;game.StartPractice();
+            var s=game.Live;s.phase=1;FiveRules.Refresh(s);
+            var eye=game.player.eyes;
+            Vector3 forward=Vector3.ProjectOnPlane(FiveRules.World(FiveCoach.RunTarget(s))-eye.transform.position,Vector3.up).normalized;
+            hudFrame=RenderTexture.GetTemporary(Screen.width,Screen.height,24);
+            foreach(int bearing in new[]{0,105,180})
+            {
+                game.player.transform.rotation=Quaternion.AngleAxis(bearing,Vector3.up)*Quaternion.LookRotation(forward);
+                yield return null;
+                eye.targetTexture=hudFrame;
+                eye.Render();
+                eye.targetTexture=null;
+                pendingHudShot="hud-"+bearing;
+                float deadline=Time.realtimeSinceStartup+4;
+                while(pendingHudShot!=null&&Time.realtimeSinceStartup<deadline)yield return null;
+                if(pendingHudShot!=null){Debug.LogError("Offscreen HUD repaint timed out.");break;}
+            }
+            RenderTexture.ReleaseTemporary(hudFrame);
+            Application.Quit(runtimeErrors.Count==0&&!Headless?0:1);
+            yield break;
+        }
         Check(game.Visuals!=null&&game.indicatorMaterial!=null,"Startup completes with an explicitly included indicator material");
         Check(FindObjectsOfType<TacticalSession>().Length==0,"New scene does not expose legacy four-page UI");
         Check(game.actors.Length==10&&game.actors.All(a=>a!=null)&&game.actors.Distinct().Count()==10,"Scene owns ten distinct character models");
